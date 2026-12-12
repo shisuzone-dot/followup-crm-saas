@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
   Bot,
@@ -10,6 +11,7 @@ import {
   CheckCircle2,
   Clock,
   Columns3,
+  Crown,
   Loader2,
   MessageSquare,
   PhoneCall,
@@ -29,13 +31,9 @@ import {
 import {
   alertClass,
   badgeClass,
-  btnSecondary,
   button,
-  cardClass,
   cn,
   emptyStateClass,
-  pageTitleClass,
-  sectionTitleClass,
 } from "@/lib/ui";
 import { useBusiness } from "@/components/BusinessProvider";
 import StatusBadge from "@/components/leads/StatusBadge";
@@ -200,41 +198,58 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Top VIP Header Section */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-indigo-100/90 bg-gradient-to-r from-white via-indigo-50/50 to-sky-50/60 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className={pageTitleClass}>Overview</h1>
-          <p className="text-sm text-slate-500">
+          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-indigo-600/10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
+            <Crown className="h-3.5 w-3.5 text-amber-500" /> VIP Command Center
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            Overview
+          </h1>
+          <p className="mt-0.5 text-sm font-semibold text-slate-600">
             {business.name} · Follow-up health, pipeline &amp; bookings
           </p>
         </div>
 
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 self-start">
+        <div className="inline-flex self-start rounded-xl border border-slate-200/90 bg-white p-1 shadow-2xs">
           {(
             [
               { value: "today", label: "Today" },
               { value: "7d", label: "7 days" },
               { value: "30d", label: "30 days" },
             ] as const
-          ).map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              onClick={() => setRange(item.value)}
-              className={cn(
-                "rounded-md px-3 py-1 text-xs font-medium transition-colors",
-                range === item.value
-                  ? "bg-[var(--brand-color,#2563eb)] text-[var(--brand-contrast,#ffffff)]"
-                  : "text-slate-600 hover:bg-slate-100"
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
+          ).map((item) => {
+            const active = range === item.value;
+            return (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => setRange(item.value)}
+                style={
+                  active
+                    ? {
+                        backgroundColor: "var(--brand-color, #2563eb)",
+                        color: "var(--brand-contrast, #ffffff)",
+                      }
+                    : undefined
+                }
+                className={cn(
+                  "rounded-lg px-3.5 py-1.5 text-xs font-bold transition-all",
+                  active
+                    ? "shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                )}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {error && (
-        <div role="alert" className={cn(alertClass("error"), "flex items-center justify-between gap-3")}>
+        <div role="alert" className={cn(alertClass("error"), "flex items-center justify-between gap-3 rounded-xl font-semibold")}>
           <span>{error}</span>
           <button
             type="button"
@@ -250,19 +265,19 @@ export default function DashboardPage() {
       )}
 
       {loading ? (
-        <div className="flex justify-center py-12 text-slate-400">
-          <Loader2 className="h-6 w-6 animate-spin" />
+        <div className="flex justify-center rounded-2xl border border-slate-200 bg-white py-14 text-indigo-600 shadow-xs">
+          <Loader2 className="h-7 w-7 animate-spin" />
         </div>
       ) : (
         <>
-          {/* KPI cards */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Colorful KPI cards */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               title="Overdue follow-ups"
               value={formatNumber(metrics.overdueCount)}
               subtitle={`${formatNumber(metrics.unscheduledCount)} without next follow-up`}
               icon={AlertTriangle}
-              tone={metrics.overdueCount > 0 ? "danger" : "neutral"}
+              tone={metrics.overdueCount > 0 ? "danger" : "amber"}
               href="/leads"
             />
             <KpiCard
@@ -286,54 +301,86 @@ export default function DashboardPage() {
               value={formatNumber(leads.length)}
               subtitle={`${formatNumber(metrics.closedLeadsCount)} closed`}
               icon={PhoneCall}
-              tone="neutral"
+              tone="purple"
               href="/pipeline"
             />
           </div>
 
-          {/* Quick shortcuts */}
-          <div className="flex flex-wrap gap-2">
-            <Link href="/leads" className={button("primary", "sm")}>
+          {/* Colorful Quick shortcuts bar */}
+          <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+            <span className="px-2 text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              Quick Actions:
+            </span>
+            <Link
+              href="/leads"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:brightness-110"
+            >
               <PhoneCall className="h-3.5 w-3.5" /> Work overdue leads
             </Link>
-            <Link href="/pipeline" className={btnSecondary}>
+            <Link
+              href="/pipeline"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3.5 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
+            >
               <Columns3 className="h-4 w-4" /> Pipeline board
             </Link>
-            <Link href="/inbox" className={btnSecondary}>
+            <Link
+              href="/inbox"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50/80 px-3.5 py-2 text-xs font-bold text-sky-700 transition hover:bg-sky-100"
+            >
               <MessageSquare className="h-4 w-4" /> Inbox
             </Link>
-            <Link href="/ai-knowledge" className={btnSecondary}>
+            <Link
+              href="/ai-knowledge"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-purple-50/80 px-3.5 py-2 text-xs font-bold text-purple-700 transition hover:bg-purple-100"
+            >
               <Bot className="h-4 w-4" /> AI Knowledge
             </Link>
-            <Link href="/team" className={btnSecondary}>
+            <Link
+              href="/team"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
+            >
               <Users className="h-4 w-4" /> Team &amp; theme
             </Link>
           </div>
 
-          {/* Overdue & Due today */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section className={cardClass}>
-              <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-                <h2 className="text-sm font-semibold text-slate-900">Priority overdue follow-ups</h2>
-                <Link href="/leads" className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900">
+          {/* Section 1: Overdue & Due today */}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <section className="overflow-hidden rounded-2xl border border-rose-200/80 bg-white shadow-xs">
+              <div className="flex items-center justify-between border-b border-rose-100 bg-gradient-to-r from-rose-50/90 via-white to-white px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                  <h2 className="text-sm font-extrabold tracking-tight text-slate-900">
+                    Priority overdue follow-ups
+                  </h2>
+                </div>
+                <Link
+                  href="/leads"
+                  className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 transition hover:bg-rose-100"
+                >
                   View all <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
-              <div className="p-4">
+              <div className="p-5">
                 {metrics.overdueItems.length === 0 ? (
-                  <p className={emptyStateClass}>No overdue follow-ups right now.</p>
+                  <p className={cn(emptyStateClass, "rounded-xl bg-rose-50/40 font-semibold text-slate-600")}>
+                    No overdue follow-ups right now.
+                  </p>
                 ) : (
                   <ul className="divide-y divide-slate-100">
                     {metrics.overdueItems.map(({ lead, followUp }) => (
-                      <li key={followUp.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                      <li key={followUp.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <p className="truncate text-sm font-medium text-slate-900">{lead.name}</p>
+                            <p className="truncate text-sm font-bold text-slate-900">{lead.name}</p>
                             <StatusBadge status={lead.status} />
                           </div>
-                          <p className="text-xs text-slate-500">{formatPhoneDisplay(lead.phone)}</p>
+                          <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                            {formatPhoneDisplay(lead.phone)}
+                          </p>
                         </div>
-                        <span className={badgeClass("red")}>{formatOverdueBy(followUp, now)}</span>
+                        <span className={cn(badgeClass("red"), "font-bold")}>
+                          {formatOverdueBy(followUp, now)}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -341,29 +388,39 @@ export default function DashboardPage() {
               </div>
             </section>
 
-            <section className={cardClass}>
-              <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-                <h2 className="text-sm font-semibold text-slate-900">Scheduled for today</h2>
-                <Link href="/leads" className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900">
+            <section className="overflow-hidden rounded-2xl border border-sky-200/80 bg-white shadow-xs">
+              <div className="flex items-center justify-between border-b border-sky-100 bg-gradient-to-r from-sky-50/90 via-white to-white px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
+                  <h2 className="text-sm font-extrabold tracking-tight text-slate-900">
+                    Scheduled for today
+                  </h2>
+                </div>
+                <Link
+                  href="/leads"
+                  className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 transition hover:bg-sky-100"
+                >
                   Open leads <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
-              <div className="p-4">
+              <div className="p-5">
                 {metrics.dueTodayItems.length === 0 ? (
-                  <p className={emptyStateClass}>No remaining follow-ups scheduled for today.</p>
+                  <p className={cn(emptyStateClass, "rounded-xl bg-sky-50/40 font-semibold text-slate-600")}>
+                    No remaining follow-ups scheduled for today.
+                  </p>
                 ) : (
                   <ul className="divide-y divide-slate-100">
                     {metrics.dueTodayItems.map(({ followUp, lead }) => (
-                      <li key={followUp.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                      <li key={followUp.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-slate-900">
+                          <p className="truncate text-sm font-bold text-slate-900">
                             {lead?.name ?? "Lead"}
                           </p>
-                          <p className="text-xs text-slate-500">
+                          <p className="mt-0.5 text-xs font-semibold text-slate-500">
                             {(followUp.channel ?? "call").toUpperCase()} · {formatDateTime(followUp.scheduled_at)}
                           </p>
                         </div>
-                        <span className={badgeClass("blue")}>
+                        <span className={cn(badgeClass("blue"), "font-bold")}>
                           <Clock className="mr-1 h-3 w-3" />
                           {formatRelativeTime(followUp.scheduled_at, now)}
                         </span>
@@ -375,27 +432,41 @@ export default function DashboardPage() {
             </section>
           </div>
 
-          {/* Upcoming bookings & Recent activity */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section className={cardClass}>
-              <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-                <h2 className="text-sm font-semibold text-slate-900">Confirmed bookings</h2>
-                <Link href="/bookings" className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900">
+          {/* Section 2: Upcoming bookings & Recent activity */}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <section className="overflow-hidden rounded-2xl border border-emerald-200/80 bg-white shadow-xs">
+              <div className="flex items-center justify-between border-b border-emerald-100 bg-gradient-to-r from-emerald-50/90 via-white to-white px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                  <h2 className="text-sm font-extrabold tracking-tight text-slate-900">
+                    Confirmed bookings
+                  </h2>
+                </div>
+                <Link
+                  href="/bookings"
+                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
+                >
                   Manage <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
-              <div className="p-4">
+              <div className="p-5">
                 {metrics.upcomingBookings.length === 0 ? (
-                  <p className={emptyStateClass}>No confirmed bookings yet.</p>
+                  <p className={cn(emptyStateClass, "rounded-xl bg-emerald-50/40 font-semibold text-slate-600")}>
+                    No confirmed bookings yet.
+                  </p>
                 ) : (
                   <ul className="divide-y divide-slate-100">
                     {metrics.upcomingBookings.map((b) => (
-                      <li key={b.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                      <li key={b.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-slate-900">{b.customer_name}</p>
-                          <p className="text-xs text-slate-500">{formatDateTime(b.booking_time)}</p>
+                          <p className="truncate text-sm font-bold text-slate-900">{b.customer_name}</p>
+                          <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                            {formatDateTime(b.booking_time)}
+                          </p>
                         </div>
-                        <span className={badgeClass("green")}>{b.meeting_type ?? "meeting"}</span>
+                        <span className={cn(badgeClass("green"), "font-bold")}>
+                          {b.meeting_type ?? "meeting"}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -403,19 +474,29 @@ export default function DashboardPage() {
               </div>
             </section>
 
-            <section className={cardClass}>
-              <div className="border-b border-slate-200 px-4 py-3">
-                <h2 className={sectionTitleClass}>Recent activity</h2>
+            <section className="overflow-hidden rounded-2xl border border-purple-200/80 bg-white shadow-xs">
+              <div className="flex items-center justify-between border-b border-purple-100 bg-gradient-to-r from-purple-50/90 via-white to-white px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-purple-500" />
+                  <h2 className="text-sm font-extrabold tracking-tight text-slate-900">
+                    Recent activity
+                  </h2>
+                </div>
+                <span className="inline-flex items-center gap-1 rounded-lg bg-purple-50 px-2.5 py-1 text-[11px] font-bold text-purple-700">
+                  <Activity className="h-3.5 w-3.5" /> Live log
+                </span>
               </div>
-              <div className="p-4">
+              <div className="p-5">
                 {activities.length === 0 ? (
-                  <p className={emptyStateClass}>Activity logs will appear here as your team works leads.</p>
+                  <p className={cn(emptyStateClass, "rounded-xl bg-purple-50/40 font-semibold text-slate-600")}>
+                    Activity logs will appear here as your team works leads.
+                  </p>
                 ) : (
-                  <ul className="space-y-2.5">
+                  <ul className="space-y-3">
                     {activities.slice(0, 6).map((act) => (
-                      <li key={act.id} className="text-xs">
-                        <p className="text-slate-800">{act.description}</p>
-                        <p className="mt-0.5 text-slate-400">
+                      <li key={act.id} className="rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-xs">
+                        <p className="font-bold text-slate-800">{act.description}</p>
+                        <p className="mt-1 font-semibold text-slate-500">
                           {act.actor_name ? `${act.actor_name} · ` : ""}
                           {formatRelativeTime(act.created_at, now)}
                         </p>
@@ -444,33 +525,66 @@ function KpiCard({
   value: string;
   subtitle: string;
   icon: typeof AlertTriangle;
-  tone: "danger" | "success" | "info" | "neutral";
+  tone: "danger" | "amber" | "success" | "info" | "purple";
   href: string;
 }) {
-  const iconTone =
+  const styles =
     tone === "danger"
-      ? "bg-red-50 text-red-600"
-      : tone === "success"
-        ? "bg-green-50 text-green-700"
-        : tone === "info"
-          ? "bg-blue-50 text-blue-700"
-          : "bg-slate-100 text-slate-700";
+      ? {
+          card: "border-rose-200/90 bg-gradient-to-br from-white via-white to-rose-50/70 hover:border-rose-300",
+          bar: "bg-gradient-to-r from-rose-500 to-red-500",
+          icon: "bg-rose-100 text-rose-700 ring-1 ring-rose-200",
+          value: "text-rose-700",
+        }
+      : tone === "amber"
+        ? {
+            card: "border-amber-200/90 bg-gradient-to-br from-white via-white to-amber-50/70 hover:border-amber-300",
+            bar: "bg-gradient-to-r from-amber-500 to-orange-500",
+            icon: "bg-amber-100 text-amber-700 ring-1 ring-amber-200",
+            value: "text-slate-900",
+          }
+        : tone === "success"
+          ? {
+              card: "border-emerald-200/90 bg-gradient-to-br from-white via-white to-emerald-50/70 hover:border-emerald-300",
+              bar: "bg-gradient-to-r from-emerald-500 to-teal-500",
+              icon: "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200",
+              value: "text-emerald-700",
+            }
+          : tone === "info"
+            ? {
+                card: "border-sky-200/90 bg-gradient-to-br from-white via-white to-sky-50/70 hover:border-sky-300",
+                bar: "bg-gradient-to-r from-sky-500 to-blue-600",
+                icon: "bg-sky-100 text-sky-700 ring-1 ring-sky-200",
+                value: "text-sky-700",
+              }
+            : {
+                card: "border-purple-200/90 bg-gradient-to-br from-white via-white to-purple-50/70 hover:border-purple-300",
+                bar: "bg-gradient-to-r from-purple-500 to-indigo-600",
+                icon: "bg-purple-100 text-purple-700 ring-1 ring-purple-200",
+                value: "text-purple-700",
+              };
 
   return (
     <Link
       href={href}
-      className="block rounded-xl border border-slate-200 bg-white p-4 transition-shadow hover:shadow-sm"
+      className={cn(
+        "group relative block overflow-hidden rounded-2xl border p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md",
+        styles.card
+      )}
     >
+      <span aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-1.5", styles.bar)} />
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-xs font-medium text-slate-500">{title}</p>
-          <p className="mt-1 text-2xl font-semibold text-slate-900">{value}</p>
+          <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{title}</p>
+          <p className={cn("mt-1.5 text-3xl font-extrabold tracking-tight", styles.value)}>
+            {value}
+          </p>
         </div>
-        <span className={cn("inline-flex h-9 w-9 items-center justify-center rounded-lg", iconTone)}>
-          <Icon className="h-4 w-4" />
+        <span className={cn("inline-flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105", styles.icon)}>
+          <Icon className="h-5 w-5" />
         </span>
       </div>
-      <p className="mt-2 text-xs text-slate-500">{subtitle}</p>
+      <p className="mt-2.5 text-xs font-semibold text-slate-600">{subtitle}</p>
     </Link>
   );
 }
