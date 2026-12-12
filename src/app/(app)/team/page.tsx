@@ -8,14 +8,10 @@ import { formatDateTime, formatNumber } from "@/lib/utils";
 import {
   alertClass,
   badgeClass,
-  btnPrimary,
   button,
-  cardClass,
   cn,
   emptyStateClass,
   inputClass,
-  labelClass,
-  pageTitleClass,
   selectClass,
 } from "@/lib/ui";
 import { DEFAULT_PRIMARY_COLOR, sanitizeColor, useBusiness } from "@/components/BusinessProvider";
@@ -34,14 +30,12 @@ export default function TeamPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Add member state
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<TeamRole>("sales_executive");
   const [adding, setAdding] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
 
-  // Business settings (color + Discord webhook)
   const [primaryColor, setPrimaryColor] = useState(() => sanitizeColor(business.primary_color));
   const [discordUrl, setDiscordUrl] = useState(business.discord_webhook_url ?? "");
   const [savingSettings, setSavingSettings] = useState(false);
@@ -205,24 +199,36 @@ export default function TeamPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className={pageTitleClass}>Team &amp; Settings</h1>
-        <p className="text-sm text-slate-500">
-          {loading
-            ? "Loading…"
-            : `${formatNumber(members.length)} team member${members.length === 1 ? "" : "s"} in ${business.name}`}
-        </p>
+    <div className="space-y-6">
+      {/* VIP Team Header */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-indigo-100/90 bg-gradient-to-r from-white via-indigo-50/50 to-purple-50/50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-indigo-600/10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
+            <Users className="h-3.5 w-3.5 text-indigo-600" /> Team &amp; Workspace Settings
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            Team &amp; Settings
+          </h1>
+          <p className="mt-0.5 text-sm font-semibold text-slate-600">
+            {loading
+              ? "Loading…"
+              : `${formatNumber(members.length)} team member${members.length === 1 ? "" : "s"} in ${business.name}`}
+          </p>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 self-start rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-extrabold text-indigo-700 sm:self-auto">
+          {formatNumber(members.length)} Members
+        </span>
       </div>
 
       {notice && (
-        <p role="status" className={alertClass("success")}>
+        <p role="status" className={cn(alertClass("success"), "rounded-xl font-bold shadow-2xs")}>
           {notice}
         </p>
       )}
 
       {error && (
-        <div role="alert" className={cn(alertClass("error"), "flex items-center justify-between gap-3")}>
+        <div role="alert" className={cn(alertClass("error"), "flex items-center justify-between gap-3 rounded-xl font-semibold")}>
           <span>{error}</span>
           <button
             type="button"
@@ -238,21 +244,22 @@ export default function TeamPage() {
       )}
 
       {/* Invite / add team member */}
-      <section className={cardClass}>
-        <div className="border-b border-slate-200 px-4 py-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <UserPlus className="h-4 w-4 text-slate-600" /> Invite team member
+      <section className="overflow-hidden rounded-2xl border border-sky-200/80 bg-white shadow-xs">
+        <div className="flex items-center gap-2 border-b border-sky-100 bg-gradient-to-r from-sky-50/90 via-white to-white px-5 py-3.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
+          <h2 className="flex items-center gap-2 text-sm font-extrabold tracking-tight text-slate-900">
+            <UserPlus className="h-4 w-4 text-sky-600" /> Invite team member
           </h2>
         </div>
 
-        <form onSubmit={handleAddMember} noValidate className="grid gap-3 p-4 sm:grid-cols-4">
+        <form onSubmit={handleAddMember} noValidate className="grid gap-4 p-5 sm:grid-cols-4">
           <div>
-            <label htmlFor="tm-name" className={labelClass}>
+            <label htmlFor="tm-name" className="mb-1.5 block text-xs font-extrabold uppercase tracking-wide text-slate-600">
               Name *
             </label>
             <input
               id="tm-name"
-              className={inputClass}
+              className={cn(inputClass, "rounded-xl border-slate-200 bg-slate-50/60 font-semibold focus:bg-white")}
               placeholder="Full name"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -261,13 +268,13 @@ export default function TeamPage() {
           </div>
 
           <div>
-            <label htmlFor="tm-email" className={labelClass}>
+            <label htmlFor="tm-email" className="mb-1.5 block text-xs font-extrabold uppercase tracking-wide text-slate-600">
               Email *
             </label>
             <input
               id="tm-email"
               type="email"
-              className={inputClass}
+              className={cn(inputClass, "rounded-xl border-slate-200 bg-slate-50/60 font-semibold focus:bg-white")}
               placeholder="member@company.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -276,12 +283,12 @@ export default function TeamPage() {
           </div>
 
           <div>
-            <label htmlFor="tm-role" className={labelClass}>
+            <label htmlFor="tm-role" className="mb-1.5 block text-xs font-extrabold uppercase tracking-wide text-slate-600">
               Role
             </label>
             <select
               id="tm-role"
-              className={selectClass}
+              className={cn(selectClass, "rounded-xl border-slate-200 bg-slate-50/60 font-bold text-slate-700")}
               value={role}
               onChange={(e) => setRole(e.target.value as TeamRole)}
               disabled={adding}
@@ -292,7 +299,15 @@ export default function TeamPage() {
           </div>
 
           <div className="flex items-end">
-            <button type="submit" className={cn(btnPrimary, "w-full")} disabled={adding}>
+            <button
+              type="submit"
+              style={{
+                backgroundColor: "var(--brand-color, #2563eb)",
+                color: "var(--brand-contrast, #ffffff)",
+              }}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold shadow-xs transition hover:brightness-110 disabled:opacity-50"
+              disabled={adding}
+            >
               {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               Add member
             </button>
@@ -301,91 +316,105 @@ export default function TeamPage() {
       </section>
 
       {/* Team list */}
-      <section className="space-y-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-          <Users className="h-4 w-4" /> Team members ({formatNumber(members.length)})
-        </h2>
-
-        {loading ? (
-          <div className="flex justify-center py-10 text-slate-400">
-            <Loader2 className="h-6 w-6 animate-spin" />
+      <section className="overflow-hidden rounded-2xl border border-indigo-200/80 bg-white shadow-xs">
+        <div className="flex items-center justify-between border-b border-indigo-100 bg-gradient-to-r from-indigo-50/90 via-white to-white px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
+            <h2 className="flex items-center gap-2 text-sm font-extrabold tracking-tight text-slate-900">
+              <Users className="h-4 w-4 text-indigo-600" /> Team members ({formatNumber(members.length)})
+            </h2>
           </div>
-        ) : members.length === 0 ? (
-          <p className={emptyStateClass}>No team members found for this workspace yet.</p>
-        ) : (
-          <ul className="space-y-2">
-            {members.map((m) => {
-              const currentRole: TeamRole = m.role ?? "sales_executive";
-              const busy = removingId === m.id;
-              return (
-                <li
-                  key={m.id}
-                  className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate font-medium text-slate-900">{m.name}</span>
-                      <span className={badgeClass(m.status === "active" ? "green" : "amber")}>
-                        {m.status ?? "invited"}
-                      </span>
+        </div>
+
+        <div className="p-4 sm:p-5">
+          {loading ? (
+            <div className="flex justify-center py-10 text-indigo-600">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+          ) : members.length === 0 ? (
+            <p className={cn(emptyStateClass, "rounded-xl bg-slate-50/70 font-semibold text-slate-600")}>
+              No team members found for this workspace yet.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {members.map((m) => {
+                const currentRole: TeamRole = m.role ?? "sales_executive";
+                const busy = removingId === m.id;
+                return (
+                  <li
+                    key={m.id}
+                    className="flex flex-col gap-3 rounded-xl border border-l-4 border-slate-200/90 border-l-indigo-500 bg-white p-4 shadow-2xs transition-all hover:border-indigo-200 hover:shadow-sm sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-extrabold tracking-tight text-slate-900 sm:text-base">
+                          {m.name}
+                        </span>
+                        <span className={cn(badgeClass(m.status === "active" ? "green" : "amber"), "font-bold")}>
+                          {m.status ?? "invited"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-sm font-semibold text-slate-600">{m.email}</p>
+                      {m.created_at && (
+                        <p className="mt-0.5 text-xs font-medium text-slate-400">
+                          Added {formatDateTime(m.created_at)}
+                        </p>
+                      )}
                     </div>
-                    <p className="text-sm text-slate-600">{m.email}</p>
-                    {m.created_at && (
-                      <p className="mt-0.5 text-xs text-slate-400">Added {formatDateTime(m.created_at)}</p>
-                    )}
-                  </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    <select
-                      aria-label={`Role for ${m.name}`}
-                      className={cn(selectClass, "w-40 py-1.5 text-xs")}
-                      value={currentRole}
-                      disabled={busy}
-                      onChange={(e) => void handleRoleChange(m.id, e.target.value as TeamRole)}
-                    >
-                      <option value="sales_executive">Sales Executive</option>
-                      <option value="admin">Admin</option>
-                    </select>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <select
+                        aria-label={`Role for ${m.name}`}
+                        className={cn(selectClass, "w-40 rounded-xl border-slate-200 bg-slate-50/70 py-1.5 text-xs font-bold text-slate-700")}
+                        value={currentRole}
+                        disabled={busy}
+                        onChange={(e) => void handleRoleChange(m.id, e.target.value as TeamRole)}
+                      >
+                        <option value="sales_executive">Sales Executive</option>
+                        <option value="admin">Admin</option>
+                      </select>
 
-                    <button
-                      type="button"
-                      onClick={() => void handleRemoveMember(m)}
-                      disabled={busy}
-                      aria-label={`Remove ${m.name}`}
-                      className={button("danger", "sm")}
-                    >
-                      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveMember(m)}
+                        disabled={busy}
+                        aria-label={`Remove ${m.name}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                      >
+                        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       </section>
 
       {/* Branding & Discord webhook settings */}
-      <section className={cardClass}>
-        <div className="border-b border-slate-200 px-4 py-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <Palette className="h-4 w-4 text-slate-600" /> Brand theme &amp; notifications
+      <section className="overflow-hidden rounded-2xl border border-purple-200/80 bg-white shadow-xs">
+        <div className="flex items-center gap-2 border-b border-purple-100 bg-gradient-to-r from-purple-50/90 via-white to-white px-5 py-3.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-purple-500" />
+          <h2 className="flex items-center gap-2 text-sm font-extrabold tracking-tight text-slate-900">
+            <Palette className="h-4 w-4 text-purple-600" /> Brand theme &amp; notifications
           </h2>
         </div>
 
-        <form onSubmit={handleSaveSettings} className="space-y-4 p-4">
+        <form onSubmit={handleSaveSettings} className="space-y-4 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="biz-color" className={labelClass}>
+              <label htmlFor="biz-color" className="mb-1.5 block text-xs font-extrabold uppercase tracking-wide text-slate-600">
                 Primary brand color
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <input
                   id="biz-color"
                   type="color"
                   value={primaryColor}
                   onChange={(e) => setPrimaryColor(e.target.value)}
                   disabled={savingSettings}
-                  className="h-10 w-14 cursor-pointer rounded-lg border border-slate-300 bg-white p-1"
+                  className="h-10 w-14 cursor-pointer rounded-xl border border-slate-300 bg-white p-1"
                 />
                 <input
                   type="text"
@@ -393,16 +422,16 @@ export default function TeamPage() {
                   value={primaryColor}
                   onChange={(e) => setPrimaryColor(e.target.value)}
                   disabled={savingSettings}
-                  className={inputClass}
+                  className={cn(inputClass, "rounded-xl border-slate-200 bg-slate-50/60 font-mono text-xs font-bold focus:bg-white")}
                   placeholder={DEFAULT_PRIMARY_COLOR}
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="biz-webhook" className={labelClass}>
+              <label htmlFor="biz-webhook" className="mb-1.5 block text-xs font-extrabold uppercase tracking-wide text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
-                  <Webhook className="h-3.5 w-3.5" /> Discord webhook URL (optional)
+                  <Webhook className="h-3.5 w-3.5 text-purple-600" /> Discord webhook URL (optional)
                 </span>
               </label>
               <input
@@ -411,14 +440,22 @@ export default function TeamPage() {
                 value={discordUrl}
                 onChange={(e) => setDiscordUrl(e.target.value)}
                 disabled={savingSettings}
-                className={inputClass}
+                className={cn(inputClass, "rounded-xl border-slate-200 bg-slate-50/60 font-semibold focus:bg-white")}
                 placeholder="https://discord.com/api/webhooks/..."
               />
             </div>
           </div>
 
-          <div className="flex justify-end">
-            <button type="submit" className={btnPrimary} disabled={savingSettings}>
+          <div className="flex justify-end pt-1">
+            <button
+              type="submit"
+              style={{
+                backgroundColor: "var(--brand-color, #2563eb)",
+                color: "var(--brand-contrast, #ffffff)",
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold shadow-xs transition hover:brightness-110 disabled:opacity-50"
+              disabled={savingSettings}
+            >
               {savingSettings && <Loader2 className="h-4 w-4 animate-spin" />}
               Save workspace settings
             </button>
