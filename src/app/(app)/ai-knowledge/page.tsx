@@ -8,15 +8,11 @@ import { formatDateTime, formatNumber } from "@/lib/utils";
 import {
   alertClass,
   badgeClass,
-  btnPrimary,
   btnSecondary,
   button,
-  cardClass,
   cn,
   emptyStateClass,
   inputClass,
-  labelClass,
-  pageTitleClass,
   selectClass,
   textareaClass,
 } from "@/lib/ui";
@@ -215,23 +211,38 @@ export default function AIKnowledgePage() {
   }, [items, search, categoryFilter]);
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className={pageTitleClass}>AI Knowledge</h1>
-        <p className="text-sm text-slate-500">
-          {loading
-            ? "Loading…"
-            : `${formatNumber(items.length)} trained Q&A item${items.length === 1 ? "" : "s"} for ${business.name}`}
-        </p>
+    <div className="space-y-6">
+      {/* VIP AI Knowledge Header */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-purple-100/90 bg-gradient-to-r from-white via-purple-50/50 to-indigo-50/50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-purple-600/10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-purple-700">
+            <Bot className="h-3.5 w-3.5 text-purple-600" /> Smart Auto-Reply Brain
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            AI Knowledge
+          </h1>
+          <p className="mt-0.5 text-sm font-semibold text-slate-600">
+            {loading
+              ? "Loading…"
+              : `${formatNumber(items.length)} trained Q&A item${items.length === 1 ? "" : "s"} for ${business.name}`}
+          </p>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 self-start rounded-xl border border-purple-200 bg-purple-50 px-3.5 py-1.5 text-xs font-extrabold text-purple-700 sm:self-auto">
+          {formatNumber(items.length)} Q&amp;A Entries
+        </span>
       </div>
 
       {/* Add / Edit Q&A form */}
-      <section className={cardClass}>
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <Bot className="h-4 w-4 text-slate-600" />
-            {editingId ? "Edit Q&A item" : "Add business Q&A"}
-          </h2>
+      <section className="overflow-hidden rounded-2xl border border-purple-200/80 bg-white shadow-xs">
+        <div className="flex items-center justify-between border-b border-purple-100 bg-gradient-to-r from-purple-50/90 via-white to-white px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-purple-500" />
+            <h2 className="flex items-center gap-2 text-sm font-extrabold tracking-tight text-slate-900">
+              <Bot className="h-4 w-4 text-purple-600" />
+              {editingId ? "Edit Q&A item" : "Add business Q&A"}
+            </h2>
+          </div>
           {editingId && (
             <button type="button" onClick={cancelEdit} className={button("ghost", "sm")}>
               <X className="h-3.5 w-3.5" /> Cancel edit
@@ -239,15 +250,15 @@ export default function AIKnowledgePage() {
           )}
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-3 p-4">
-          <div className="grid gap-3 sm:grid-cols-3">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4 p-5">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="sm:col-span-2">
-              <label htmlFor="qa-question" className={labelClass}>
+              <label htmlFor="qa-question" className="mb-1.5 block text-xs font-extrabold uppercase tracking-wide text-slate-600">
                 Customer question *
               </label>
               <input
                 id="qa-question"
-                className={inputClass}
+                className={cn(inputClass, "rounded-xl border-slate-200 bg-slate-50/60 font-semibold focus:bg-white")}
                 placeholder="e.g., What is your office timing or booking process?"
                 value={form.question}
                 onChange={(e) => setForm((f) => ({ ...f, question: e.target.value }))}
@@ -256,12 +267,12 @@ export default function AIKnowledgePage() {
             </div>
 
             <div>
-              <label htmlFor="qa-category" className={labelClass}>
+              <label htmlFor="qa-category" className="mb-1.5 block text-xs font-extrabold uppercase tracking-wide text-slate-600">
                 Category
               </label>
               <select
                 id="qa-category"
-                className={selectClass}
+                className={cn(selectClass, "rounded-xl border-slate-200 bg-slate-50/60 font-bold text-slate-700")}
                 value={form.category}
                 onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
                 disabled={saving}
@@ -276,13 +287,13 @@ export default function AIKnowledgePage() {
           </div>
 
           <div>
-            <label htmlFor="qa-answer" className={labelClass}>
+            <label htmlFor="qa-answer" className="mb-1.5 block text-xs font-extrabold uppercase tracking-wide text-slate-600">
               AI reply / answer *
             </label>
             <textarea
               id="qa-answer"
               rows={3}
-              className={textareaClass}
+              className={cn(textareaClass, "rounded-xl border-slate-200 bg-slate-50/60 font-medium focus:bg-white")}
               placeholder="Write a clear, helpful answer the AI can use when replying to leads…"
               value={form.answer}
               onChange={(e) => setForm((f) => ({ ...f, answer: e.target.value }))}
@@ -290,13 +301,21 @@ export default function AIKnowledgePage() {
             />
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 pt-1">
             {editingId && (
               <button type="button" onClick={cancelEdit} className={btnSecondary} disabled={saving}>
                 Cancel
               </button>
             )}
-            <button type="submit" className={btnPrimary} disabled={saving}>
+            <button
+              type="submit"
+              style={{
+                backgroundColor: "var(--brand-color, #2563eb)",
+                color: "var(--brand-contrast, #ffffff)",
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold shadow-xs transition hover:brightness-110 disabled:opacity-50"
+              disabled={saving}
+            >
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : editingId ? null : (
@@ -309,13 +328,13 @@ export default function AIKnowledgePage() {
       </section>
 
       {notice && (
-        <p role="status" className={alertClass("success")}>
+        <p role="status" className={cn(alertClass("success"), "rounded-xl font-bold shadow-2xs")}>
           {notice}
         </p>
       )}
 
       {error && (
-        <div role="alert" className={cn(alertClass("error"), "flex items-center justify-between gap-3")}>
+        <div role="alert" className={cn(alertClass("error"), "flex items-center justify-between gap-3 rounded-xl font-semibold")}>
           <span>{error}</span>
           <button
             type="button"
@@ -331,13 +350,13 @@ export default function AIKnowledgePage() {
       )}
 
       {/* Search & category filter */}
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:flex-row">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-purple-600" />
           <input
             type="search"
             aria-label="Search Q&A"
-            className={cn(inputClass, "pl-9")}
+            className={cn(inputClass, "rounded-xl border-slate-200 bg-slate-50/60 pl-10 font-semibold focus:bg-white")}
             placeholder="Search questions, answers, or categories"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -346,7 +365,7 @@ export default function AIKnowledgePage() {
 
         <select
           aria-label="Filter by category"
-          className={cn(selectClass, "sm:w-44")}
+          className={cn(selectClass, "rounded-xl border-slate-200 bg-slate-50/60 font-bold text-slate-700 sm:w-44")}
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
         >
@@ -360,33 +379,39 @@ export default function AIKnowledgePage() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-12 text-slate-400">
-          <Loader2 className="h-6 w-6 animate-spin" />
+        <div className="flex justify-center rounded-2xl border border-slate-200 bg-white py-14 text-purple-600 shadow-xs">
+          <Loader2 className="h-7 w-7 animate-spin" />
         </div>
       ) : filtered.length === 0 ? (
-        <p className={emptyStateClass}>
+        <p className={cn(emptyStateClass, "rounded-2xl border border-slate-200 bg-white p-8 font-semibold")}>
           {items.length === 0
             ? "No Q&A items yet. Add common customer questions and answers above."
             : "No matching Q&A items found."}
         </p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {filtered.map((item) => {
             const cat = item.category?.trim() || "General";
             const busy = deletingId === item.id;
             return (
               <li
                 key={item.id}
-                className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-start sm:justify-between"
+                className="flex flex-col gap-3 rounded-2xl border border-l-4 border-slate-200/90 border-l-purple-500 bg-white p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-purple-200 hover:shadow-md sm:flex-row sm:items-start sm:justify-between"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-medium text-slate-900">{item.question}</h3>
-                    <span className={badgeClass("indigo")}>{cat}</span>
+                    <h3 className="text-sm font-extrabold tracking-tight text-slate-900 sm:text-base">
+                      {item.question}
+                    </h3>
+                    <span className={cn(badgeClass("indigo"), "font-bold")}>{cat}</span>
                   </div>
-                  <p className="mt-1.5 whitespace-pre-line text-sm text-slate-600">{item.answer}</p>
+                  <p className="mt-1.5 whitespace-pre-line text-sm font-medium text-slate-600">
+                    {item.answer}
+                  </p>
                   {item.created_at && (
-                    <p className="mt-2 text-xs text-slate-400">Added {formatDateTime(item.created_at)}</p>
+                    <p className="mt-2 text-xs font-semibold text-slate-400">
+                      Added {formatDateTime(item.created_at)}
+                    </p>
                   )}
                 </div>
 
@@ -396,7 +421,7 @@ export default function AIKnowledgePage() {
                     onClick={() => startEdit(item)}
                     disabled={saving || busy}
                     aria-label={`Edit ${item.question}`}
-                    className={button("secondary", "sm")}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
@@ -405,7 +430,7 @@ export default function AIKnowledgePage() {
                     onClick={() => void handleDelete(item)}
                     disabled={saving || busy}
                     aria-label={`Delete ${item.question}`}
-                    className={button("danger", "sm")}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
                   >
                     {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                   </button>
