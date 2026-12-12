@@ -16,6 +16,7 @@ import {
   MessageSquare,
   PhoneCall,
   Plus,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -34,7 +35,6 @@ import {
   modalOverlayClass,
   modalPanelClass,
   modalTitleClass,
-  navLinkClass,
 } from "@/lib/ui";
 
 const NAV = [
@@ -57,8 +57,8 @@ function BusinessAvatar({ name, size = "md" }: { name: string; size?: "sm" | "md
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-lg font-semibold",
-        size === "sm" ? "h-8 w-8 text-sm" : "h-9 w-9 text-base"
+        "inline-flex shrink-0 items-center justify-center rounded-xl font-extrabold shadow-sm ring-1 ring-black/10",
+        size === "sm" ? "h-8 w-8 text-sm" : "h-10 w-10 text-base"
       )}
       style={{ backgroundColor: primaryColor, color: primaryTextColor }}
     >
@@ -99,23 +99,26 @@ function BusinessSwitcher({ onNewBusiness }: { onNewBusiness: () => void }) {
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-slate-100"
+        className="flex w-full items-center gap-3 rounded-xl border border-slate-200/80 bg-gradient-to-r from-slate-50 to-indigo-50/50 px-2.5 py-2 text-left transition hover:border-indigo-200 hover:bg-indigo-50/70"
       >
         <BusinessAvatar name={business.name} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-slate-900">{business.name}</span>
-          <span className="block truncate text-xs text-slate-500">
-            {businesses.length > 1 ? "Switch business" : "Follow-Up CRM"}
+          <span className="block truncate text-sm font-extrabold tracking-tight text-slate-900">
+            {business.name}
+          </span>
+          <span className="inline-flex items-center gap-1 truncate text-[11px] font-semibold text-indigo-600">
+            <Sparkles className="h-3 w-3 shrink-0" />
+            {businesses.length > 1 ? "Switch workspace" : "VIP Follow-Up CRM"}
           </span>
         </span>
-        <ChevronsUpDown className="h-4 w-4 shrink-0 text-slate-400" />
+        <ChevronsUpDown className="h-4 w-4 shrink-0 text-slate-500" />
       </button>
 
       {open && (
         <div
           role="listbox"
           aria-label="Businesses"
-          className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+          className="absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl ring-1 ring-slate-900/5"
         >
           <ul className="max-h-60 overflow-y-auto">
             {businesses.map((b) => {
@@ -130,23 +133,28 @@ function BusinessSwitcher({ onNewBusiness }: { onNewBusiness: () => void }) {
                       switchBusiness(b.id);
                       setOpen(false);
                     }}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                    className={cn(
+                      "flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition",
+                      selected
+                        ? "bg-indigo-50/80 font-bold text-indigo-700"
+                        : "font-medium text-slate-700 hover:bg-slate-50"
+                    )}
                   >
                     <span className="min-w-0 flex-1 truncate">{b.name}</span>
-                    {selected && <Check className="h-4 w-4 shrink-0 text-slate-600" />}
+                    {selected && <Check className="h-4 w-4 shrink-0 text-indigo-600" />}
                   </button>
                 </li>
               );
             })}
           </ul>
-          <div className="border-t border-slate-200 pt-1">
+          <div className="mt-1 border-t border-slate-100 pt-1">
             <button
               type="button"
               onClick={() => {
                 setOpen(false);
                 onNewBusiness();
               }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-bold text-indigo-600 hover:bg-indigo-50/60"
             >
               <Plus className="h-4 w-4" /> New business
             </button>
@@ -201,7 +209,7 @@ function NewBusinessModal({ onClose }: { onClose: () => void }) {
     >
       <form onSubmit={submit} className={modalPanelClass} role="dialog" aria-modal="true" aria-label="New business">
         <div className={modalHeaderClass}>
-          <h2 className={modalTitleClass}>New business</h2>
+          <h2 className={cn(modalTitleClass, "font-bold")}>New business</h2>
           <button
             type="button"
             onClick={onClose}
@@ -214,7 +222,7 @@ function NewBusinessModal({ onClose }: { onClose: () => void }) {
         </div>
         <div className={modalBodyClass}>
           <div>
-            <label htmlFor="new-business-name" className={labelClass}>
+            <label htmlFor="new-business-name" className={cn(labelClass, "font-semibold")}>
               Business name
             </label>
             <input
@@ -247,17 +255,15 @@ function NewBusinessModal({ onClose }: { onClose: () => void }) {
 
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "";
-  const { business, actorName, userEmail, signOut } = useBusiness();
+  const { business, actorName, userEmail, signOut, primaryColor, primaryTextColor } = useBusiness();
   const [menuOpen, setMenuOpen] = useState(false);
   const [newBusinessOpen, setNewBusinessOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
-  // Close the mobile menu after navigating
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
 
-  // While the mobile menu is open: lock page scroll and close on Escape
   useEffect(() => {
     if (!menuOpen) return;
     const previousOverflow = document.body.style.overflow;
@@ -278,18 +284,20 @@ function Shell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50/40 to-sky-50/50 text-slate-900">
       {/* Mobile top bar */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
-        <div className="flex min-w-0 items-center gap-2">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200/90 bg-white/95 px-4 py-3 shadow-xs backdrop-blur lg:hidden">
+        <div className="flex min-w-0 items-center gap-2.5">
           <BusinessAvatar name={business.name} size="sm" />
-          <span className="truncate font-semibold">{business.name}</span>
+          <span className="truncate text-sm font-extrabold tracking-tight text-slate-900">
+            {business.name}
+          </span>
         </div>
         <button
           type="button"
           onClick={() => setMenuOpen(true)}
           aria-label="Open menu"
-          className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100"
+          className="rounded-xl border border-slate-200 bg-slate-50 p-2 text-slate-700 hover:bg-slate-100"
         >
           <Menu className="h-5 w-5" />
         </button>
@@ -298,7 +306,7 @@ function Shell({ children }: { children: ReactNode }) {
       {/* Mobile backdrop */}
       {menuOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          className="fixed inset-0 z-30 bg-slate-950/50 backdrop-blur-[1px] lg:hidden"
           onClick={() => setMenuOpen(false)}
           aria-hidden="true"
         />
@@ -307,11 +315,11 @@ function Shell({ children }: { children: ReactNode }) {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200/90 bg-white shadow-sm transition-transform duration-200 lg:translate-x-0",
           menuOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
-        <div className="flex items-center gap-1 border-b border-slate-200 p-3">
+        <div className="flex items-center gap-1.5 border-b border-slate-200/80 p-3">
           <BusinessSwitcher
             onNewBusiness={() => {
               setMenuOpen(false);
@@ -328,7 +336,7 @@ function Shell({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto p-3">
+        <nav aria-label="Main" className="flex-1 space-y-1.5 overflow-y-auto p-3">
           {NAV.map(({ href, label, icon: Icon }) => {
             const active = pathname === href || pathname.startsWith(`${href}/`);
             return (
@@ -336,25 +344,35 @@ function Shell({ children }: { children: ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={navLinkClass(active)}
+                style={
+                  active
+                    ? { backgroundColor: primaryColor, color: primaryTextColor }
+                    : undefined
+                }
+                className={cn(
+                  "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition-all",
+                  active
+                    ? "font-bold shadow-sm"
+                    : "font-semibold text-slate-700 hover:bg-indigo-50/70 hover:text-indigo-700"
+                )}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className={cn("h-4 w-4 shrink-0", active ? "opacity-100" : "text-slate-500")} />
                 <span className="truncate">{label}</span>
               </Link>
             );
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-3">
-          <div className="mb-2 px-2">
-            <p className="truncate text-sm font-medium text-slate-900">{actorName}</p>
-            <p className="truncate text-xs text-slate-500">{userEmail}</p>
+        <div className="border-t border-slate-200/80 bg-gradient-to-b from-slate-50/70 to-indigo-50/40 p-3">
+          <div className="mb-2.5 rounded-xl border border-slate-200/80 bg-white px-3 py-2 shadow-2xs">
+            <p className="truncate text-sm font-bold text-slate-900">{actorName}</p>
+            <p className="truncate text-xs font-medium text-slate-500">{userEmail}</p>
           </div>
           <button
             type="button"
             onClick={handleSignOut}
             disabled={signingOut}
-            className={cn(btnGhost, "w-full justify-start")}
+            className={cn(btnGhost, "w-full justify-start rounded-xl font-bold text-rose-600 hover:bg-rose-50 hover:text-rose-700")}
           >
             {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
             Sign out
@@ -363,7 +381,7 @@ function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="lg:pl-64">
-        <div className="mx-auto max-w-5xl p-4 sm:p-6">{children}</div>
+        <div className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-7">{children}</div>
       </main>
 
       {newBusinessOpen && <NewBusinessModal onClose={() => setNewBusinessOpen(false)} />}
