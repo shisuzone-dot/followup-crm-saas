@@ -1,7 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarCheck, Check, Copy, ExternalLink, Loader2, Phone, Search, Users } from "lucide-react";
+import {
+  CalendarCheck,
+  Check,
+  Copy,
+  ExternalLink,
+  Loader2,
+  Phone,
+  Search,
+  Users,
+} from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { Booking, BookingStatus } from "@/lib/types";
 import {
@@ -13,12 +22,10 @@ import {
 import {
   alertClass,
   badgeClass,
-  btnSecondary,
   button,
   cn,
   emptyStateClass,
   inputClass,
-  pageTitleClass,
   selectClass,
 } from "@/lib/ui";
 import { useBusiness } from "@/components/BusinessProvider";
@@ -187,37 +194,63 @@ export default function BookingsPage() {
   );
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className={pageTitleClass}>Bookings</h1>
-        <p className="text-sm text-slate-500">
-          {loading
-            ? "Loading…"
-            : `${formatNumber(bookings.length)} total booking${bookings.length === 1 ? "" : "s"} · ${formatNumber(upcomingConfirmedCount)} confirmed`}
-        </p>
+    <div className="space-y-6">
+      {/* VIP Bookings Header */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-emerald-100/90 bg-gradient-to-r from-white via-emerald-50/50 to-sky-50/50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-600/10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+            <CalendarCheck className="h-3.5 w-3.5 text-emerald-600" /> Appointment &amp; Visit Hub
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            Bookings
+          </h1>
+          <p className="mt-0.5 text-sm font-semibold text-slate-600">
+            {loading
+              ? "Loading…"
+              : `${formatNumber(bookings.length)} total booking${bookings.length === 1 ? "" : "s"} · ${formatNumber(upcomingConfirmedCount)} confirmed`}
+          </p>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 self-start rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-1.5 text-xs font-extrabold text-sky-700 sm:self-auto">
+          {formatNumber(upcomingConfirmedCount)} Confirmed
+        </span>
       </div>
 
       {/* Shareable booking link card */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <section className="overflow-hidden rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-white via-indigo-50/40 to-white p-5 shadow-xs">
+        <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <CalendarCheck className="h-4 w-4 shrink-0 text-slate-600" />
-              <h2 className="text-sm font-semibold text-slate-900">Customer booking link</h2>
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
+                <CalendarCheck className="h-4 w-4 shrink-0" />
+              </span>
+              <h2 className="text-sm font-extrabold tracking-tight text-slate-900">
+                Customer booking link
+              </h2>
             </div>
-            <p className="mt-1 truncate font-mono text-xs text-slate-600">{shareUrl}</p>
+            <p className="mt-2 truncate rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 font-mono text-xs font-bold text-indigo-700 shadow-2xs">
+              {shareUrl}
+            </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <button type="button" onClick={handleCopyLink} className={btnSecondary}>
-              {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
+          <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+            >
+              {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4 text-indigo-600" />}
               {copied ? "Copied" : "Copy link"}
             </button>
             <a
               href={bookingPath}
               target="_blank"
               rel="noreferrer"
-              className={button("primary", "md")}
+              style={{
+                backgroundColor: "var(--brand-color, #2563eb)",
+                color: "var(--brand-contrast, #ffffff)",
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold shadow-xs transition hover:brightness-110"
             >
               Open <ExternalLink className="h-3.5 w-3.5" />
             </a>
@@ -226,13 +259,13 @@ export default function BookingsPage() {
       </section>
 
       {notice && (
-        <p role="status" className={alertClass("success")}>
+        <p role="status" className={cn(alertClass("success"), "rounded-xl font-bold shadow-2xs")}>
           {notice}
         </p>
       )}
 
       {error && (
-        <div role="alert" className={cn(alertClass("error"), "flex items-center justify-between gap-3")}>
+        <div role="alert" className={cn(alertClass("error"), "flex items-center justify-between gap-3 rounded-xl font-semibold")}>
           <span>{error}</span>
           <button
             type="button"
@@ -248,13 +281,13 @@ export default function BookingsPage() {
       )}
 
       {/* Search & status filter */}
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:flex-row">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-emerald-600" />
           <input
             type="search"
             aria-label="Search bookings"
-            className={cn(inputClass, "pl-9")}
+            className={cn(inputClass, "rounded-xl border-slate-200 bg-slate-50/60 pl-10 font-semibold focus:bg-white")}
             placeholder="Search customer name, phone, email or meeting type"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -263,7 +296,7 @@ export default function BookingsPage() {
 
         <select
           aria-label="Filter bookings by status"
-          className={cn(selectClass, "sm:w-44")}
+          className={cn(selectClass, "rounded-xl border-slate-200 bg-slate-50/60 font-bold text-slate-700 sm:w-44")}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
         >
@@ -277,44 +310,62 @@ export default function BookingsPage() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-12 text-slate-400">
-          <Loader2 className="h-6 w-6 animate-spin" />
+        <div className="flex justify-center rounded-2xl border border-slate-200 bg-white py-14 text-emerald-600 shadow-xs">
+          <Loader2 className="h-7 w-7 animate-spin" />
         </div>
       ) : filtered.length === 0 ? (
-        <p className={emptyStateClass}>
+        <p className={cn(emptyStateClass, "rounded-2xl border border-slate-200 bg-white p-8 font-semibold")}>
           {bookings.length === 0
             ? "No bookings yet. Share your booking link above so customers can schedule visits or meetings."
             : "No bookings match your current filter."}
         </p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {filtered.map((booking) => {
             const currentStatus: BookingStatus = booking.status ?? "confirmed";
             const busy = updatingId === booking.id;
+            const leftBar =
+              currentStatus === "completed"
+                ? "border-l-4 border-l-emerald-500"
+                : currentStatus === "cancelled"
+                  ? "border-l-4 border-l-rose-500"
+                  : currentStatus === "no_show"
+                    ? "border-l-4 border-l-amber-500"
+                    : "border-l-4 border-l-sky-500";
+
             return (
               <li
                 key={booking.id}
-                className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
+                className={cn(
+                  "flex flex-col gap-3.5 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:shadow-md sm:flex-row sm:items-center sm:justify-between",
+                  leftBar
+                )}
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate font-medium text-slate-900">{booking.customer_name}</span>
-                    <span className={badgeClass(statusBadgeVariant(currentStatus))}>{currentStatus}</span>
-                    <span className={badgeClass("slate")}>{meetingTypeLabel(booking.meeting_type)}</span>
+                    <span className="truncate text-base font-extrabold tracking-tight text-slate-900">
+                      {booking.customer_name}
+                    </span>
+                    <span className={cn(badgeClass(statusBadgeVariant(currentStatus)), "font-bold")}>
+                      {currentStatus}
+                    </span>
+                    <span className={cn(badgeClass("slate"), "font-bold")}>
+                      {meetingTypeLabel(booking.meeting_type)}
+                    </span>
                   </div>
 
-                  <p className="mt-1 text-sm font-medium text-slate-700">
+                  <p className="mt-1.5 text-sm font-bold text-slate-800">
                     {formatDateTime(booking.booking_time)}
-                    <span className="ml-1.5 text-xs font-normal text-slate-400">
+                    <span className="ml-1.5 text-xs font-semibold text-slate-400">
                       ({formatRelativeTime(booking.booking_time)})
                     </span>
                   </p>
 
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                  <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-500">
                     <span>{formatPhoneDisplay(booking.customer_phone)}</span>
                     {booking.customer_email && <span>{booking.customer_email}</span>}
                     {booking.team_size !== null && booking.team_size > 0 && (
-                      <span className="inline-flex items-center gap-1">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-bold text-slate-700">
                         <Users className="h-3.5 w-3.5" /> {formatNumber(booking.team_size)}{" "}
                         {booking.team_size === 1 ? "person" : "people"}
                       </span>
@@ -326,14 +377,14 @@ export default function BookingsPage() {
                   <a
                     href={`tel:${booking.customer_phone}`}
                     aria-label={`Call ${booking.customer_name}`}
-                    className={button("secondary", "sm")}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 transition hover:bg-indigo-100"
                   >
-                    <Phone className="h-3.5 w-3.5" />
+                    <Phone className="h-4 w-4" />
                   </a>
 
                   <select
                     aria-label={`Status for ${booking.customer_name}`}
-                    className={cn(selectClass, "w-36 py-1.5 text-xs")}
+                    className={cn(selectClass, "w-36 rounded-xl border-slate-200 bg-slate-50/70 py-1.5 text-xs font-bold text-slate-700")}
                     value={currentStatus}
                     disabled={busy}
                     onChange={(e) => void updateStatus(booking, e.target.value as BookingStatus)}
