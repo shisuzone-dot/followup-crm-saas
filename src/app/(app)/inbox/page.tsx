@@ -8,14 +8,10 @@ import { formatDateTime, formatNumber, formatPhoneDisplay, formatRelativeTime } 
 import {
   alertClass,
   badgeClass,
-  btnPrimary,
-  btnSecondary,
   button,
-  cardClass,
   cn,
   emptyStateClass,
   inputClass,
-  pageTitleClass,
   selectClass,
   textareaClass,
 } from "@/lib/ui";
@@ -103,7 +99,6 @@ export default function InboxPage() {
         .limit(200),
     ]);
 
-    // `messages` table might not exist yet in a fresh schema; handle gracefully if missing
     if (leadsRes.error) {
       setError(leadsRes.error.message);
     } else {
@@ -174,7 +169,6 @@ export default function InboxPage() {
     const thread = messagesByLead.get(activeLead.id) ?? [];
     if (thread.length > 0) return thread;
 
-    // Fallback preview from lead notes/status if no message rows exist yet
     const fallback: InboxMessage[] = [];
     if (activeLead.notes) {
       fallback.push({
@@ -245,24 +239,41 @@ export default function InboxPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className={pageTitleClass}>Inbox</h1>
-        <p className="text-sm text-slate-500">
-          {loading
-            ? "Loading…"
-            : `${formatNumber(filteredLeads.length)} conversation${filteredLeads.length === 1 ? "" : "s"} · WhatsApp & Facebook`}
-        </p>
+    <div className="space-y-6">
+      {/* VIP Inbox Header */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-sky-100/90 bg-gradient-to-r from-white via-sky-50/50 to-indigo-50/50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-sky-600/10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-sky-700">
+            <MessageSquare className="h-3.5 w-3.5 text-sky-600" /> Omni-Channel Inbox
+          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+            Inbox
+          </h1>
+          <p className="mt-0.5 text-sm font-semibold text-slate-600">
+            {loading
+              ? "Loading…"
+              : `${formatNumber(filteredLeads.length)} conversation${filteredLeads.length === 1 ? "" : "s"} · WhatsApp & Facebook`}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-700">
+            WhatsApp Ready
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-extrabold text-sky-700">
+            Facebook Ready
+          </span>
+        </div>
       </div>
 
       {notice && (
-        <p role="status" className={alertClass("success")}>
+        <p role="status" className={cn(alertClass("success"), "rounded-xl font-bold shadow-2xs")}>
           {notice}
         </p>
       )}
 
       {error && (
-        <div role="alert" className={cn(alertClass("error"), "flex items-center justify-between gap-3")}>
+        <div role="alert" className={cn(alertClass("error"), "flex items-center justify-between gap-3 rounded-xl font-semibold")}>
           <span>{error}</span>
           <button
             type="button"
@@ -278,13 +289,13 @@ export default function InboxPage() {
       )}
 
       {/* Filter bar */}
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:flex-row">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-sky-600" />
           <input
             type="search"
             aria-label="Search conversations"
-            className={cn(inputClass, "pl-9")}
+            className={cn(inputClass, "rounded-xl border-slate-200 bg-slate-50/60 pl-10 font-semibold focus:bg-white")}
             placeholder="Search by lead name, phone or message"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -293,7 +304,7 @@ export default function InboxPage() {
 
         <select
           aria-label="Filter by channel"
-          className={cn(selectClass, "sm:w-44")}
+          className={cn(selectClass, "rounded-xl border-slate-200 bg-slate-50/60 font-bold text-slate-700 sm:w-44")}
           value={channelFilter}
           onChange={(e) => setChannelFilter(e.target.value as ChannelFilter)}
         >
@@ -304,21 +315,30 @@ export default function InboxPage() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-12 text-slate-400">
-          <Loader2 className="h-6 w-6 animate-spin" />
+        <div className="flex justify-center rounded-2xl border border-slate-200 bg-white py-14 text-sky-600 shadow-xs">
+          <Loader2 className="h-7 w-7 animate-spin" />
         </div>
       ) : leads.length === 0 ? (
-        <p className={emptyStateClass}>No leads yet. Add leads first to start messaging in Inbox.</p>
+        <p className={cn(emptyStateClass, "rounded-2xl border border-slate-200 bg-white p-8 font-semibold")}>
+          No leads yet. Add leads first to start messaging in Inbox.
+        </p>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-12">
+        <div className="grid gap-5 lg:grid-cols-12">
           {/* Conversation list */}
-          <div className={cn(cardClass, "overflow-hidden lg:col-span-5")}>
-            <div className="border-b border-slate-200 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Conversations ({formatNumber(filteredLeads.length)})
+          <div className="overflow-hidden rounded-2xl border border-sky-200/80 bg-white shadow-xs lg:col-span-5">
+            <div className="flex items-center justify-between border-b border-sky-100 bg-gradient-to-r from-sky-50/90 via-white to-white px-4 py-3">
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                  Conversations ({formatNumber(filteredLeads.length)})
+                </span>
+              </div>
             </div>
 
             {filteredLeads.length === 0 ? (
-              <p className="p-6 text-center text-sm text-slate-500">No conversations match your filter.</p>
+              <p className="p-6 text-center text-sm font-semibold text-slate-500">
+                No conversations match your filter.
+              </p>
             ) : (
               <ul className="max-h-[65vh] divide-y divide-slate-100 overflow-y-auto">
                 {filteredLeads.map((lead) => {
@@ -333,18 +353,26 @@ export default function InboxPage() {
                         type="button"
                         onClick={() => setSelectedLeadId(lead.id)}
                         className={cn(
-                          "w-full px-4 py-3 text-left transition-colors",
-                          isSelected ? "bg-slate-100" : "hover:bg-slate-50"
+                          "w-full border-l-4 px-4 py-3.5 text-left transition-all",
+                          isSelected
+                            ? "border-l-indigo-600 bg-indigo-50/70"
+                            : "border-l-transparent hover:bg-slate-50"
                         )}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-sm font-medium text-slate-900">{lead.name}</span>
-                          <span className={badgeClass(ch === "whatsapp" ? "green" : "blue")}>{ch}</span>
+                          <span className="truncate text-sm font-extrabold text-slate-900">
+                            {lead.name}
+                          </span>
+                          <span className={cn(badgeClass(ch === "whatsapp" ? "green" : "blue"), "font-bold")}>
+                            {ch}
+                          </span>
                         </div>
-                        <p className="mt-0.5 text-xs text-slate-500">{formatPhoneDisplay(lead.phone)}</p>
-                        <p className="mt-1 line-clamp-1 text-xs text-slate-600">{lastMsg}</p>
+                        <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                          {formatPhoneDisplay(lead.phone)}
+                        </p>
+                        <p className="mt-1 line-clamp-1 text-xs font-medium text-slate-700">{lastMsg}</p>
                         {lead.last_contacted_at && (
-                          <p className="mt-1 text-[11px] text-slate-400">
+                          <p className="mt-1 text-[11px] font-semibold text-slate-400">
                             {formatRelativeTime(lead.last_contacted_at)}
                           </p>
                         )}
@@ -357,25 +385,29 @@ export default function InboxPage() {
           </div>
 
           {/* Chat thread & reply box */}
-          <div className={cn(cardClass, "flex min-h-[420px] flex-col justify-between lg:col-span-7")}>
+          <div className="flex min-h-[440px] flex-col justify-between overflow-hidden rounded-2xl border border-indigo-200/80 bg-white shadow-xs lg:col-span-7">
             {!activeLead ? (
-              <div className="flex flex-1 items-center justify-center p-6 text-sm text-slate-500">
+              <div className="flex flex-1 items-center justify-center p-6 text-sm font-semibold text-slate-500">
                 Select a conversation on the left to view messages.
               </div>
             ) : (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 bg-gradient-to-r from-indigo-50/70 via-white to-white px-4 py-3.5">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h2 className="font-semibold text-slate-900">{activeLead.name}</h2>
+                      <h2 className="text-base font-extrabold tracking-tight text-slate-900">
+                        {activeLead.name}
+                      </h2>
                       <StatusBadge status={activeLead.status} />
                     </div>
-                    <p className="text-xs text-slate-500">{formatPhoneDisplay(activeLead.phone)}</p>
+                    <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                      {formatPhoneDisplay(activeLead.phone)}
+                    </p>
                   </div>
 
                   <select
                     aria-label="Reply channel"
-                    className={cn(selectClass, "w-36 py-1.5 text-xs")}
+                    className={cn(selectClass, "w-36 rounded-xl border-slate-200 bg-white py-1.5 text-xs font-bold text-slate-700")}
                     value={replyChannel}
                     onChange={(e) => setReplyChannel(e.target.value as "whatsapp" | "facebook")}
                     disabled={sending}
@@ -385,12 +417,16 @@ export default function InboxPage() {
                   </select>
                 </div>
 
-                <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/50 p-4">
+                <div className="flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-slate-50/80 to-indigo-50/20 p-4">
                   {activeThread.length === 0 ? (
                     <div className="flex h-full flex-col items-center justify-center py-10 text-center text-slate-400">
-                      <MessageSquare className="mb-2 h-6 w-6" />
-                      <p className="text-sm text-slate-500">No messages recorded yet.</p>
-                      <p className="mt-1 text-xs">Send a quick reply or use an AI Q&amp;A snippet below.</p>
+                      <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+                        <MessageSquare className="h-5 w-5" />
+                      </div>
+                      <p className="text-sm font-bold text-slate-600">No messages recorded yet.</p>
+                      <p className="mt-1 text-xs font-medium text-slate-400">
+                        Send a quick reply or use an AI Q&amp;A snippet below.
+                      </p>
                     </div>
                   ) : (
                     activeThread.map((m) => {
@@ -398,19 +434,27 @@ export default function InboxPage() {
                       return (
                         <div
                           key={m.id}
-                          className={cn(
-                            "max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm shadow-xs",
+                          style={
                             outgoing
-                              ? "ml-auto bg-[var(--brand-color,#2563eb)] text-[var(--brand-contrast,#ffffff)]"
-                              : "border border-slate-200 bg-white text-slate-800"
+                              ? {
+                                  backgroundColor: "var(--brand-color, #2563eb)",
+                                  color: "var(--brand-contrast, #ffffff)",
+                                }
+                              : undefined
+                          }
+                          className={cn(
+                            "max-w-[85%] rounded-2xl px-4 py-2.5 text-sm shadow-xs",
+                            outgoing
+                              ? "ml-auto font-medium"
+                              : "border border-slate-200/90 bg-white font-medium text-slate-800"
                           )}
                         >
-                          <div className="mb-1 flex items-center justify-between gap-3 text-[11px] opacity-80">
+                          <div className="mb-1 flex items-center justify-between gap-3 text-[11px] font-bold opacity-85">
                             <span>{m.sender_name || (outgoing ? actorName : activeLead.name)}</span>
-                            <span>{m.channel}</span>
+                            <span className="uppercase">{m.channel}</span>
                           </div>
                           <p className="whitespace-pre-line">{m.body}</p>
-                          <p className="mt-1 text-right text-[10px] opacity-75">
+                          <p className="mt-1 text-right text-[10px] font-semibold opacity-75">
                             {formatDateTime(m.created_at)}
                           </p>
                         </div>
@@ -420,9 +464,9 @@ export default function InboxPage() {
                 </div>
 
                 {/* Quick templates & AI Q&A helpers */}
-                <div className="space-y-2 border-t border-slate-200 bg-white p-3">
+                <div className="space-y-2.5 border-t border-slate-200/80 bg-white p-3.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-indigo-700">
                       <Sparkles className="h-3.5 w-3.5" /> Quick replies:
                     </span>
                     {QUICK_TEMPLATES.map((tpl, idx) => (
@@ -430,7 +474,7 @@ export default function InboxPage() {
                         key={idx}
                         type="button"
                         onClick={() => setReplyText(tpl)}
-                        className={button("secondary", "sm")}
+                        className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
                       >
                         Template {idx + 1}
                       </button>
@@ -439,7 +483,7 @@ export default function InboxPage() {
 
                   {knowledge.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                      <span className="inline-flex items-center gap-1 text-xs font-extrabold text-purple-700">
                         <Bot className="h-3.5 w-3.5" /> AI Q&amp;A:
                       </span>
                       {knowledge.slice(0, 4).map((qa) => (
@@ -447,7 +491,7 @@ export default function InboxPage() {
                           key={qa.id}
                           type="button"
                           onClick={() => setReplyText(qa.answer)}
-                          className={cn(btnSecondary, "max-w-[220px] truncate px-2.5 py-1 text-xs")}
+                          className="max-w-[220px] truncate rounded-lg border border-purple-200 bg-purple-50/70 px-2.5 py-1 text-xs font-bold text-purple-700 transition hover:bg-purple-100"
                           title={qa.question}
                         >
                           {qa.question}
@@ -459,7 +503,7 @@ export default function InboxPage() {
                   <form onSubmit={handleSendReply} className="flex gap-2 pt-1">
                     <textarea
                       rows={2}
-                      className={cn(textareaClass, "min-h-[44px] flex-1")}
+                      className={cn(textareaClass, "min-h-[46px] flex-1 rounded-xl border-slate-200 bg-slate-50/60 font-medium focus:bg-white")}
                       placeholder={`Write a ${replyChannel} message to ${activeLead.name}…`}
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
@@ -467,7 +511,11 @@ export default function InboxPage() {
                     />
                     <button
                       type="submit"
-                      className={cn(btnPrimary, "self-end")}
+                      style={{
+                        backgroundColor: "var(--brand-color, #2563eb)",
+                        color: "var(--brand-contrast, #ffffff)",
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1.5 self-end rounded-xl px-4 py-2.5 text-xs font-extrabold shadow-xs transition hover:brightness-110 disabled:opacity-50"
                       disabled={sending || !replyText.trim()}
                     >
                       {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
