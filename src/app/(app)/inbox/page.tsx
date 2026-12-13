@@ -60,6 +60,7 @@ export default function InboxPage() {
   const [replyChannel, setReplyChannel] = useState<"whatsapp" | "facebook">("whatsapp");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [generatingAi, setGeneratingAi] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<number | null>(null);
@@ -184,6 +185,46 @@ export default function InboxPage() {
     }
     return fallback;
   }, [activeLead, messagesByLead, business.id]);
+
+  async function handleGenerateAiReply() {
+    if (!activeLead || generatingAi) return;
+    setError(null);
+    setGeneratingAi(true);
+
+    const lastCustomerMsg =
+      [...activeThread].reverse().find((m) => m.sender_type === "customer")?.body ??
+      activeThread[activeThread.length - 1]?.body ??
+      replyText.trim() ??
+      `Hello, I am ${activeLead.name} and I am interested in your services.`;
+
+    try {
+      const res = await fetch("/api/ai-reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `Customer (${activeLead.name}) says: ${lastCustomerMsg}`,
+          businessName: business.name,
+          knowledge: knowledge.map((it) => ({
+            question: it.question,
+            answer: it.answer,
+            category: it.category ?? "General",
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || "Could not generate AI reply.");
+      }
+      if (data?.reply) {
+        setReplyText(data.reply);
+        flash("AI reply drafted! Review and click Send.");
+      }
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setGeneratingAi(false);
+    }
+  }
 
   async function handleSendReply(e: FormEvent) {
     e.preventDefault();
@@ -405,16 +446,28 @@ export default function InboxPage() {
                     </p>
                   </div>
 
-                  <select
-                    aria-label="Reply channel"
-                    className={cn(selectClass, "w-36 rounded-xl border-slate-200 bg-white py-1.5 text-xs font-bold text-slate-700")}
-                    value={replyChannel}
-                    onChange={(e) => setReplyChannel(e.target.value as "whatsapp" | "facebook")}
-                    disabled={sending}
-                  >
-                    <option value="whatsapp">WhatsApp</option>
-                    <option value="facebook">Facebook</option>
-                  </select>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleGenerateAiReply()}
+                      disabled={generatingAi || sending}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs transition hover:brightness-110 disabled:opacity-50"
+                    >
+                      {generatingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bot className="h-3.5 w-3.5" />}
+                      Generate AI Reply
+                    </button>
+
+                    <select
+                      aria-label="Reply channel"
+                      className={cn(selectClass, "w-32 rounded-xl border-slate-200 bg-white py-1.5 text-xs font-bold text-slate-700")}
+                      value={replyChannel}
+                      onChange={(e) => setReplyChannel(e.target.value as "whatsapp" | "facebook")}
+                      disabled={sending}
+                    >
+                      <option value="whatsapp">WhatsApp</option>
+                      <option value="facebook">Facebook</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-slate-50/80 to-indigo-50/20 p-4">
@@ -425,7 +478,7 @@ export default function InboxPage() {
                       </div>
                       <p className="text-sm font-bold text-slate-600">No messages recorded yet.</p>
                       <p className="mt-1 text-xs font-medium text-slate-400">
-                        Send a quick reply or use an AI Q&amp;A snippet below.
+                        Click &ldquo;Generate AI Reply&rdquo; or use a quick template below.
                       </p>
                     </div>
                   ) : (
