@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Bot, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Bot, Loader2, MessageSquare, Search, Send, Sparkles } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import type { AIKnowledgeItem } from "@/lib/types";
-import { formatDateTime, formatNumber } from "@/lib/utils";
+import type { AIKnowledgeItem, Lead } from "@/lib/types";
+import { formatDateTime, formatNumber, formatPhoneDisplay, formatRelativeTime } from "@/lib/utils";
 import {
   alertClass,
   badgeClass,
-  btnSecondary,
   button,
   cn,
   emptyStateClass,
@@ -17,20 +16,26 @@ import {
   textareaClass,
 } from "@/lib/ui";
 import { useBusiness } from "@/components/BusinessProvider";
+import StatusBadge from "@/components/leads/StatusBadge";
 
-type FormState = {
-  question: string;
-  answer: string;
-  category: string;
+type ChannelFilter = "all" | "whatsapp" | "facebook";
+
+type InboxMessage = {
+  id: string;
+  business_id: string;
+  lead_id: string | null;
+  channel: "whatsapp" | "facebook" | string;
+  sender_type: "customer" | "agent" | "ai" | string;
+  sender_name: string | null;
+  body: string;
+  created_at: string;
 };
 
-const EMPTY_FORM: FormState = {
-  question: "",
-  answer: "",
-  category: "General",
-};
-
-const CATEGORY_PRESETS = ["General", "Pricing", "Booking", "Services", "Policies"] as const;
+const QUICK_TEMPLATES = [
+  "Assalamu Alaikum! Thanks for reaching out. How can we help you today?",
+  "We have received your message. Would you like to book a quick call or office visit?",
+  "Could you please share your preferred date and time for a meeting or visit?",
+] as const;
 
 function errorMessage(err: unknown): string {
   if (err && typeof err === "object" && "message" in err) {
@@ -39,25 +44,31 @@ function errorMessage(err: unknown): string {
   return "Something went wrong.";
 }
 
-export default function AIKnowledgePage() {
+function normalizeChannel(source: string | null | undefined): "whatsapp" | "facebook" {
+  return source?.toLowerCase() === "facebook" ? "facebook" : "whatsapp";
+}
+
+export default function InboxPage() {
   const { business, actorName } = useBusiness();
-  const [items, setItems] = useState<AIKnowledgeItem[]>([]);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [messages, setMessages] = useState<InboxMessage[]>([]);
+  const [knowledge, setKnowledge] = useState<AIKnowledgeItem[]>([]);
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [channelFilter, setChannelFilter] = useState<ChannelFilter>("all");
+  const [search, setSearch] = useState("");
+  const [replyText, setReplyText] = useState("");
+  const [replyChannel, setReplyChannel] = useState<"whatsapp" | "facebook">("whatsapp");
   const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [generatingAi, setGeneratingAi] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
-
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const noticeTimer = useRef<number | null>(null);
 
-  const flash = useCallback((message: string) => {
-    setNotice(message);
+  const flash = useCallback((msg: string) => {
+    setNotice(msg);
     if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
-    noticeTimer.current = window.setTimeout(() => setNotice(null), 3500);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 3000);
   }, []);
 
   useEffect(
@@ -69,18 +80,44 @@ export default function AIKnowledgePage() {
 
   const load = useCallback(async () => {
     setError(null);
-    const { data, error: fetchErr } = await supabase
-      .from("ai_knowledge")
-      .select("*")
-      .eq("business_id", business.id)
-      .order("created_at", { ascending: false })
-      .limit(1000);
+    const [leadsRes, msgRes, qaRes] = await Promise.all([
+      supabase
+        .from("leads")
+        .select("*")
+        .eq("business_id", business.id)
+        .order("last_contacted_at", { ascending: false, nullsFirst: false })
+        .limit(1000),
+      supabase
+        .from("messages")
+        .select("*")
+        .eq("business_id", business.id)
+        .order("created_at", { ascending: true })
+        .limit(2000),
+      supabase
+        .from("ai_knowledge")
+        .select("*")
+        .eq("business_id", business.id)
+        .limit(200),
+    ]);
 
-    if (fetchErr) {
-      setError(fetchErr.message);
+    if (leadsRes.error) {
+      setError(leadsRes.error.message);
     } else {
-      setItems((data ?? []) as AIKnowledgeItem[]);
+      const loadedLeads = (leadsRes.data ?? []) as Lead[];
+      setLeads(loadedLeads);
+      setSelectedLeadId((prev) => prev ?? loadedLeads[0]?.id ?? null);
     }
+
+    if (!msgRes.error && msgRes.data) {
+      setMessages(msgRes.data as InboxMessage[]);
+    } else {
+      setMessages([]);
+    }
+
+    if (!qaRes.error && qaRes.data) {
+      setKnowledge(qaRes.data as AIKnowledgeItem[]);
+    }
+
     setLoading(false);
   }, [business.id]);
 
@@ -89,243 +126,186 @@ export default function AIKnowledgePage() {
     void load();
   }, [load]);
 
-  function startEdit(item: AIKnowledgeItem) {
-    setError(null);
-    setEditingId(item.id);
-    setForm({
-      question: item.question,
-      answer: item.answer,
-      category: item.category?.trim() || "General",
+  const messagesByLead = useMemo(() => {
+    const map = new Map<string, InboxMessage[]>();
+    for (const m of messages) {
+      if (!m.lead_id) continue;
+      const list = map.get(m.lead_id) ?? [];
+      list.push(m);
+      map.set(m.lead_id, list);
+    }
+    return map;
+  }, [messages]);
+
+  const filteredLeads = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return leads.filter((lead) => {
+      const ch = normalizeChannel(lead.source);
+      if (channelFilter !== "all" && ch !== channelFilter) return false;
+      if (!q) return true;
+      const leadMsgs = messagesByLead.get(lead.id) ?? [];
+      const hasMsgMatch = leadMsgs.some((m) => m.body.toLowerCase().includes(q));
+      return (
+        lead.name.toLowerCase().includes(q) ||
+        lead.phone.toLowerCase().includes(q) ||
+        (lead.notes ?? "").toLowerCase().includes(q) ||
+        hasMsgMatch
+      );
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  }, [leads, search, channelFilter, messagesByLead]);
 
-  function cancelEdit() {
-    setEditingId(null);
-    setForm(EMPTY_FORM);
-    setError(null);
-  }
+  const activeLead = useMemo(
+    () => filteredLeads.find((l) => l.id === selectedLeadId) ?? leads.find((l) => l.id === selectedLeadId) ?? null,
+    [filteredLeads, leads, selectedLeadId]
+  );
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (saving) return;
-    setError(null);
-
-    const question = form.question.trim();
-    const answer = form.answer.trim();
-    const category = form.category.trim() || "General";
-
-    if (!question) {
-      setError("Question is required.");
-      return;
+  useEffect(() => {
+    if (activeLead) {
+      setReplyChannel(normalizeChannel(activeLead.source));
     }
-    if (!answer) {
-      setError("Answer is required.");
-      return;
-    }
+  }, [activeLead]);
 
-    setSaving(true);
+  const activeThread = useMemo(() => {
+    if (!activeLead) return [];
+    const thread = messagesByLead.get(activeLead.id) ?? [];
+    if (thread.length > 0) return thread;
+
+    const fallback: InboxMessage[] = [];
+    if (activeLead.notes) {
+      fallback.push({
+        id: `note-${activeLead.id}`,
+        business_id: business.id,
+        lead_id: activeLead.id,
+        channel: normalizeChannel(activeLead.source),
+        sender_type: "customer",
+        sender_name: activeLead.name,
+        body: activeLead.notes,
+        created_at: activeLead.created_at ?? new Date().toISOString(),
+      });
+    }
+    return fallback;
+  }, [activeLead, messagesByLead, business.id]);
+
+  async function handleGenerateAiReply() {
+    if (!activeLead || generatingAi) return;
+    setError(null);
+    setGeneratingAi(true);
+
+    const lastCustomerMsg =
+      [...activeThread].reverse().find((m) => m.sender_type === "customer")?.body ??
+      activeThread[activeThread.length - 1]?.body ??
+      replyText.trim() ??
+      `Hello, I am ${activeLead.name} and I am interested in your services.`;
+
     try {
-      if (editingId) {
-        const { data: updated, error: updErr } = await supabase
-          .from("ai_knowledge")
-          .update({ question, answer, category })
-          .eq("id", editingId)
-          .eq("business_id", business.id)
-          .select("*")
-          .single();
-        if (updErr || !updated) throw updErr ?? new Error("Could not update Q&A item.");
-
-        setItems((prev) => prev.map((it) => (it.id === editingId ? (updated as AIKnowledgeItem) : it)));
-        setEditingId(null);
-        setForm(EMPTY_FORM);
-        flash("AI knowledge Q&A updated.");
-      } else {
-        const { data: created, error: insErr } = await supabase
-          .from("ai_knowledge")
-          .insert({
-            business_id: business.id,
-            question,
-            answer,
-            category,
-          })
-          .select("*")
-          .single();
-        if (insErr || !created) throw insErr ?? new Error("Could not add Q&A item.");
-
-        setItems((prev) => [created as AIKnowledgeItem, ...prev]);
-        setForm(EMPTY_FORM);
-        flash("New Q&A added to AI knowledge base.");
+      const res = await fetch("/api/ai-reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `Customer (${activeLead.name}) says: ${lastCustomerMsg}`,
+          businessName: business.name,
+          knowledge: knowledge.map((it) => ({
+            question: it.question,
+            answer: it.answer,
+            category: it.category ?? "General",
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || "Could not generate AI reply.");
+      }
+      if (data?.reply) {
+        setReplyText(data.reply);
+        flash("AI reply drafted! Review and click Send.");
       }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setSaving(false);
+      setGeneratingAi(false);
     }
   }
 
-  async function handleDelete(item: AIKnowledgeItem) {
-    if (deletingId === item.id) return;
-    if (!window.confirm(`Delete question: "${item.question}"?`)) return;
+  async function handleSendReply(e: FormEvent) {
+    e.preventDefault();
+    if (!activeLead || sending) return;
+    const text = replyText.trim();
+    if (!text) return;
 
+    setSending(true);
     setError(null);
-    setDeletingId(item.id);
-    try {
-      const { error: delErr } = await supabase
-        .from("ai_knowledge")
-        .delete()
-        .eq("id", item.id)
-        .eq("business_id", business.id);
-      if (delErr) throw delErr;
+    const nowIso = new Date().toISOString();
 
-      setItems((prev) => prev.filter((it) => it.id !== item.id));
-      if (editingId === item.id) cancelEdit();
-      flash(`Q&A removed by ${actorName}.`);
+    try {
+      const { data: inserted, error: msgErr } = await supabase
+        .from("messages")
+        .insert({
+          business_id: business.id,
+          lead_id: activeLead.id,
+          channel: replyChannel,
+          sender_type: "agent",
+          sender_name: actorName,
+          body: text,
+        })
+        .select("*")
+        .single();
+
+      if (msgErr) throw msgErr;
+
+      if (inserted) {
+        setMessages((prev) => [...prev, inserted as InboxMessage]);
+      }
+
+      await supabase
+        .from("leads")
+        .update({ last_contacted_at: nowIso })
+        .eq("id", activeLead.id)
+        .eq("business_id", business.id);
+
+      await supabase.from("activity_logs").insert({
+        business_id: business.id,
+        lead_id: activeLead.id,
+        actor_name: actorName,
+        action_type: "inbox_reply_sent",
+        description: `Sent ${replyChannel} reply to ${activeLead.name}: ${text}`,
+      });
+
+      setReplyText("");
+      flash(`Reply sent to ${activeLead.name}.`);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      setDeletingId(null);
+      setSending(false);
     }
   }
 
-  const categories = useMemo(() => {
-    const set = new Set<string>(CATEGORY_PRESETS);
-    for (const item of items) {
-      if (item.category?.trim()) set.add(item.category.trim());
-    }
-    return Array.from(set);
-  }, [items]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter((item) => {
-      const cat = item.category?.trim() || "General";
-      if (categoryFilter !== "all" && cat !== categoryFilter) return false;
-      if (!q) return true;
-      return (
-        item.question.toLowerCase().includes(q) ||
-        item.answer.toLowerCase().includes(q) ||
-        cat.toLowerCase().includes(q)
-      );
-    });
-  }, [items, search, categoryFilter]);
-
   return (
     <div className="space-y-6">
-      {/* VIP AI Knowledge Header */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-purple-100/90 bg-gradient-to-r from-white via-purple-50/50 to-indigo-50/50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      {/* VIP Inbox Header */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-sky-100/90 bg-gradient-to-r from-white via-sky-50/50 to-indigo-50/50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-purple-600/10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-purple-700">
-            <Bot className="h-3.5 w-3.5 text-purple-600" /> Smart Auto-Reply Brain
+          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-sky-600/10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-sky-700">
+            <MessageSquare className="h-3.5 w-3.5 text-sky-600" /> Omni-Channel Inbox
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-            AI Knowledge
+            Inbox
           </h1>
           <p className="mt-0.5 text-sm font-semibold text-slate-600">
             {loading
               ? "Loading…"
-              : `${formatNumber(items.length)} trained Q&A item${items.length === 1 ? "" : "s"} for ${business.name}`}
+              : `${formatNumber(filteredLeads.length)} conversation${filteredLeads.length === 1 ? "" : "s"} · WhatsApp & Facebook`}
           </p>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 self-start rounded-xl border border-purple-200 bg-purple-50 px-3.5 py-1.5 text-xs font-extrabold text-purple-700 sm:self-auto">
-          {formatNumber(items.length)} Q&amp;A Entries
-        </span>
-      </div>
-
-      {/* Add / Edit Q&A form */}
-      <section className="overflow-hidden rounded-2xl border border-purple-200/80 bg-white shadow-xs">
-        <div className="flex items-center justify-between border-b border-purple-100 bg-gradient-to-r from-purple-50/90 via-white to-white px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full bg-purple-500" />
-            <h2 className="flex items-center gap-2 text-sm font-extrabold tracking-tight text-slate-900">
-              <Bot className="h-4 w-4 text-purple-600" />
-              {editingId ? "Edit Q&A item" : "Add business Q&A"}
-            </h2>
-          </div>
-          {editingId && (
-            <button type="button" onClick={cancelEdit} className={button("ghost", "sm")}>
-              <X className="h-3.5 w-3.5" /> Cancel edit
-            </button>
-          )}
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-700">
+            WhatsApp Ready
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-extrabold text-sky-700">
+            Facebook Ready
+          </span>
         </div>
-
-        <form onSubmit={handleSubmit} noValidate className="space-y-4 p-5">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label htmlFor="qa-question" className="mb-1.5 block text-xs font-extrabold uppercase tracking-wide text-slate-600">
-                Customer question *
-              </label>
-              <input
-                id="qa-question"
-                className={cn(inputClass, "rounded-xl border-slate-200 bg-slate-50/60 font-semibold focus:bg-white")}
-                placeholder="e.g., What is your office timing or booking process?"
-                value={form.question}
-                onChange={(e) => setForm((f) => ({ ...f, question: e.target.value }))}
-                disabled={saving}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="qa-category" className="mb-1.5 block text-xs font-extrabold uppercase tracking-wide text-slate-600">
-                Category
-              </label>
-              <select
-                id="qa-category"
-                className={cn(selectClass, "rounded-xl border-slate-200 bg-slate-50/60 font-bold text-slate-700")}
-                value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                disabled={saving}
-              >
-                {categories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="qa-answer" className="mb-1.5 block text-xs font-extrabold uppercase tracking-wide text-slate-600">
-              AI reply / answer *
-            </label>
-            <textarea
-              id="qa-answer"
-              rows={3}
-              className={cn(textareaClass, "rounded-xl border-slate-200 bg-slate-50/60 font-medium focus:bg-white")}
-              placeholder="Write a clear, helpful answer the AI can use when replying to leads…"
-              value={form.answer}
-              onChange={(e) => setForm((f) => ({ ...f, answer: e.target.value }))}
-              disabled={saving}
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            {editingId && (
-              <button type="button" onClick={cancelEdit} className={btnSecondary} disabled={saving}>
-                Cancel
-              </button>
-            )}
-            <button
-              type="submit"
-              style={{
-                backgroundColor: "var(--brand-color, #2563eb)",
-                color: "var(--brand-contrast, #ffffff)",
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold shadow-xs transition hover:brightness-110 disabled:opacity-50"
-              disabled={saving}
-            >
-              {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : editingId ? null : (
-                <Plus className="h-4 w-4" />
-              )}
-              {editingId ? "Save changes" : "Add to knowledge base"}
-            </button>
-          </div>
-        </form>
-      </section>
+      </div>
 
       {notice && (
         <p role="status" className={cn(alertClass("success"), "rounded-xl font-bold shadow-2xs")}>
@@ -349,96 +329,257 @@ export default function AIKnowledgePage() {
         </div>
       )}
 
-      {/* Search & category filter */}
+      {/* Filter bar */}
       <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs sm:flex-row">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-purple-600" />
+          <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-sky-600" />
           <input
             type="search"
-            aria-label="Search Q&A"
+            aria-label="Search conversations"
             className={cn(inputClass, "rounded-xl border-slate-200 bg-slate-50/60 pl-10 font-semibold focus:bg-white")}
-            placeholder="Search questions, answers, or categories"
+            placeholder="Search by lead name, phone or message"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
 
         <select
-          aria-label="Filter by category"
+          aria-label="Filter by channel"
           className={cn(selectClass, "rounded-xl border-slate-200 bg-slate-50/60 font-bold text-slate-700 sm:w-44")}
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
+          value={channelFilter}
+          onChange={(e) => setChannelFilter(e.target.value as ChannelFilter)}
         >
-          <option value="all">All categories</option>
-          {categories.map((cat) => (
-            <option key={cat} value={cat}>
-              {cat}
-            </option>
-          ))}
+          <option value="all">All channels</option>
+          <option value="whatsapp">WhatsApp</option>
+          <option value="facebook">Facebook</option>
         </select>
       </div>
 
       {loading ? (
-        <div className="flex justify-center rounded-2xl border border-slate-200 bg-white py-14 text-purple-600 shadow-xs">
+        <div className="flex justify-center rounded-2xl border border-slate-200 bg-white py-14 text-sky-600 shadow-xs">
           <Loader2 className="h-7 w-7 animate-spin" />
         </div>
-      ) : filtered.length === 0 ? (
+      ) : leads.length === 0 ? (
         <p className={cn(emptyStateClass, "rounded-2xl border border-slate-200 bg-white p-8 font-semibold")}>
-          {items.length === 0
-            ? "No Q&A items yet. Add common customer questions and answers above."
-            : "No matching Q&A items found."}
+          No leads yet. Add leads first to start messaging in Inbox.
         </p>
       ) : (
-        <ul className="space-y-3">
-          {filtered.map((item) => {
-            const cat = item.category?.trim() || "General";
-            const busy = deletingId === item.id;
-            return (
-              <li
-                key={item.id}
-                className="flex flex-col gap-3 rounded-2xl border border-l-4 border-slate-200/90 border-l-purple-500 bg-white p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-purple-200 hover:shadow-md sm:flex-row sm:items-start sm:justify-between"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-extrabold tracking-tight text-slate-900 sm:text-base">
-                      {item.question}
-                    </h3>
-                    <span className={cn(badgeClass("indigo"), "font-bold")}>{cat}</span>
-                  </div>
-                  <p className="mt-1.5 whitespace-pre-line text-sm font-medium text-slate-600">
-                    {item.answer}
-                  </p>
-                  {item.created_at && (
-                    <p className="mt-2 text-xs font-semibold text-slate-400">
-                      Added {formatDateTime(item.created_at)}
+        <div className="grid gap-5 lg:grid-cols-12">
+          {/* Conversation list */}
+          <div className="overflow-hidden rounded-2xl border border-sky-200/80 bg-white shadow-xs lg:col-span-5">
+            <div className="flex items-center justify-between border-b border-sky-100 bg-gradient-to-r from-sky-50/90 via-white to-white px-4 py-3">
+              <div className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full bg-sky-500" />
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                  Conversations ({formatNumber(filteredLeads.length)})
+                </span>
+              </div>
+            </div>
+
+            {filteredLeads.length === 0 ? (
+              <p className="p-6 text-center text-sm font-semibold text-slate-500">
+                No conversations match your filter.
+              </p>
+            ) : (
+              <ul className="max-h-[65vh] divide-y divide-slate-100 overflow-y-auto">
+                {filteredLeads.map((lead) => {
+                  const isSelected = activeLead?.id === lead.id;
+                  const ch = normalizeChannel(lead.source);
+                  const thread = messagesByLead.get(lead.id) ?? [];
+                  const lastMsg = thread[thread.length - 1]?.body ?? lead.notes ?? "Tap to open chat";
+
+                  return (
+                    <li key={lead.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLeadId(lead.id)}
+                        className={cn(
+                          "w-full border-l-4 px-4 py-3.5 text-left transition-all",
+                          isSelected
+                            ? "border-l-indigo-600 bg-indigo-50/70"
+                            : "border-l-transparent hover:bg-slate-50"
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-extrabold text-slate-900">
+                            {lead.name}
+                          </span>
+                          <span className={cn(badgeClass(ch === "whatsapp" ? "green" : "blue"), "font-bold")}>
+                            {ch}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                          {formatPhoneDisplay(lead.phone)}
+                        </p>
+                        <p className="mt-1 line-clamp-1 text-xs font-medium text-slate-700">{lastMsg}</p>
+                        {lead.last_contacted_at && (
+                          <p className="mt-1 text-[11px] font-semibold text-slate-400">
+                            {formatRelativeTime(lead.last_contacted_at)}
+                          </p>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          {/* Chat thread & reply box */}
+          <div className="flex min-h-[440px] flex-col justify-between overflow-hidden rounded-2xl border border-indigo-200/80 bg-white shadow-xs lg:col-span-7">
+            {!activeLead ? (
+              <div className="flex flex-1 items-center justify-center p-6 text-sm font-semibold text-slate-500">
+                Select a conversation on the left to view messages.
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 bg-gradient-to-r from-indigo-50/70 via-white to-white px-4 py-3.5">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-base font-extrabold tracking-tight text-slate-900">
+                        {activeLead.name}
+                      </h2>
+                      <StatusBadge status={activeLead.status} />
+                    </div>
+                    <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                      {formatPhoneDisplay(activeLead.phone)}
                     </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleGenerateAiReply()}
+                      disabled={generatingAi || sending}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs transition hover:brightness-110 disabled:opacity-50"
+                    >
+                      {generatingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bot className="h-3.5 w-3.5" />}
+                      Generate AI Reply
+                    </button>
+
+                    <select
+                      aria-label="Reply channel"
+                      className={cn(selectClass, "w-32 rounded-xl border-slate-200 bg-white py-1.5 text-xs font-bold text-slate-700")}
+                      value={replyChannel}
+                      onChange={(e) => setReplyChannel(e.target.value as "whatsapp" | "facebook")}
+                      disabled={sending}
+                    >
+                      <option value="whatsapp">WhatsApp</option>
+                      <option value="facebook">Facebook</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-slate-50/80 to-indigo-50/20 p-4">
+                  {activeThread.length === 0 ? (
+                    <div className="flex h-full flex-col items-center justify-center py-10 text-center text-slate-400">
+                      <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+                        <MessageSquare className="h-5 w-5" />
+                      </div>
+                      <p className="text-sm font-bold text-slate-600">No messages recorded yet.</p>
+                      <p className="mt-1 text-xs font-medium text-slate-400">
+                        Click &ldquo;Generate AI Reply&rdquo; or use a quick template below.
+                      </p>
+                    </div>
+                  ) : (
+                    activeThread.map((m) => {
+                      const outgoing = m.sender_type === "agent" || m.sender_type === "ai";
+                      return (
+                        <div
+                          key={m.id}
+                          style={
+                            outgoing
+                              ? {
+                                  backgroundColor: "var(--brand-color, #2563eb)",
+                                  color: "var(--brand-contrast, #ffffff)",
+                                }
+                              : undefined
+                          }
+                          className={cn(
+                            "max-w-[85%] rounded-2xl px-4 py-2.5 text-sm shadow-xs",
+                            outgoing
+                              ? "ml-auto font-medium"
+                              : "border border-slate-200/90 bg-white font-medium text-slate-800"
+                          )}
+                        >
+                          <div className="mb-1 flex items-center justify-between gap-3 text-[11px] font-bold opacity-85">
+                            <span>{m.sender_name || (outgoing ? actorName : activeLead.name)}</span>
+                            <span className="uppercase">{m.channel}</span>
+                          </div>
+                          <p className="whitespace-pre-line">{m.body}</p>
+                          <p className="mt-1 text-right text-[10px] font-semibold opacity-75">
+                            {formatDateTime(m.created_at)}
+                          </p>
+                        </div>
+                      );
+                    })
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => startEdit(item)}
-                    disabled={saving || busy}
-                    aria-label={`Edit ${item.question}`}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDelete(item)}
-                    disabled={saving || busy}
-                    aria-label={`Delete ${item.question}`}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
-                  >
-                    {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                  </button>
+                {/* Quick templates & AI Q&A helpers */}
+                <div className="space-y-2.5 border-t border-slate-200/80 bg-white p-3.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-indigo-700">
+                      <Sparkles className="h-3.5 w-3.5" /> Quick replies:
+                    </span>
+                    {QUICK_TEMPLATES.map((tpl, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setReplyText(tpl)}
+                        className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
+                      >
+                        Template {idx + 1}
+                      </button>
+                    ))}
+                  </div>
+
+                  {knowledge.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 text-xs font-extrabold text-purple-700">
+                        <Bot className="h-3.5 w-3.5" /> AI Q&amp;A:
+                      </span>
+                      {knowledge.slice(0, 4).map((qa) => (
+                        <button
+                          key={qa.id}
+                          type="button"
+                          onClick={() => setReplyText(qa.answer)}
+                          className="max-w-[220px] truncate rounded-lg border border-purple-200 bg-purple-50/70 px-2.5 py-1 text-xs font-bold text-purple-700 transition hover:bg-purple-100"
+                          title={qa.question}
+                        >
+                          {qa.question}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSendReply} className="flex gap-2 pt-1">
+                    <textarea
+                      rows={2}
+                      className={cn(textareaClass, "min-h-[46px] flex-1 rounded-xl border-slate-200 bg-slate-50/60 font-medium focus:bg-white")}
+                      placeholder={`Write a ${replyChannel} message to ${activeLead.name}…`}
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      disabled={sending}
+                    />
+                    <button
+                      type="submit"
+                      style={{
+                        backgroundColor: "var(--brand-color, #2563eb)",
+                        color: "var(--brand-contrast, #ffffff)",
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1.5 self-end rounded-xl px-4 py-2.5 text-xs font-extrabold shadow-xs transition hover:brightness-110 disabled:opacity-50"
+                      disabled={sending || !replyText.trim()}
+                    >
+                      {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                      Send
+                    </button>
+                  </form>
                 </div>
-              </li>
-            );
-          })}
-        </ul>
+              </>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
