@@ -6,10 +6,13 @@ type KnowledgeEntry = {
   category?: string;
 };
 
+type LanguageMode = "auto" | "bn" | "en";
+
 type RequestBody = {
   message?: string;
   businessName?: string;
   knowledge?: KnowledgeEntry[];
+  languageMode?: LanguageMode;
 };
 
 export async function POST(req: Request) {
@@ -29,6 +32,9 @@ export async function POST(req: Request) {
     }
 
     const businessName = (body.businessName ?? "our business").trim();
+    const languageMode: LanguageMode =
+      body.languageMode === "bn" || body.languageMode === "en" ? body.languageMode : "auto";
+
     const knowledgeItems = Array.isArray(body.knowledge) ? body.knowledge.slice(0, 100) : [];
 
     const knowledgeBlock =
@@ -41,9 +47,17 @@ export async function POST(req: Request) {
             .join("\n")
         : "No specific Q&A entries provided yet.";
 
+    const languageRule =
+      languageMode === "bn"
+        ? "ALWAYS write the entire reply in clear, natural, polite Bangla (বাংলা), even if the knowledge base entries or customer prompt are in English."
+        : languageMode === "en"
+          ? "ALWAYS write the entire reply in clear, polite English, even if the knowledge base entries are in Bangla."
+          : "Detect the language of the customer's message: if the customer writes in Bangla (including Banglish/Bangla script), reply in natural, polite Bangla; if in English, reply in clear, polite English.";
+
     const systemInstruction = `You are a helpful sales and customer support assistant for "${businessName}".
 Use the business knowledge base below to answer accurately, concisely, and politely.
-Match the customer's language (Bangla or English) naturally. If the exact answer is not in the knowledge base, give a helpful general response without inventing false prices, promises, or policies, and offer a call or booking.
+${languageRule}
+If the exact answer is not in the knowledge base, give a helpful general response without inventing false prices, promises, or policies, and offer a call or booking.
 
 Business Knowledge Base:
 ${knowledgeBlock}`;
