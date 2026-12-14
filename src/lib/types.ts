@@ -35,6 +35,10 @@ export type Business = {
   slug: string;
   primary_color: string | null;
   discord_webhook_url: string | null;
+  owner_whatsapp?: string | null;
+  subscription_status?: "trial" | "active" | "expired" | "paused" | string;
+  trial_ends_at?: string | null;
+  plan_name?: string | null;
   created_at: string | null;
 };
 
