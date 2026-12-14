@@ -28,13 +28,7 @@ import {
   getLeadFollowUpState,
   isFollowUpDueToday,
 } from "@/lib/utils";
-import {
-  alertClass,
-  badgeClass,
-  button,
-  cn,
-  emptyStateClass,
-} from "@/lib/ui";
+import { alertClass, badgeClass, button, cn, emptyStateClass } from "@/lib/ui";
 import { useBusiness } from "@/components/BusinessProvider";
 import StatusBadge from "@/components/leads/StatusBadge";
 
@@ -172,7 +166,11 @@ export default function DashboardPage() {
     const confirmedBookings = bookings.filter((b) => (b.status ?? "confirmed") === "confirmed");
 
     const windowMs =
-      range === "today" ? 24 * 60 * 60 * 1000 : range === "7d" ? 7 * 24 * 60 * 60 * 1000 : 30 * 24 * 60 * 60 * 1000;
+      range === "today"
+        ? 24 * 60 * 60 * 1000
+        : range === "7d"
+          ? 7 * 24 * 60 * 60 * 1000
+          : 30 * 24 * 60 * 60 * 1000;
     const cutoff = now - windowMs;
 
     const completedInWindow = completedFollowUps.filter((f) => {
@@ -198,7 +196,6 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Top VIP Header Section */}
       <div className="flex flex-col gap-4 rounded-2xl border border-indigo-100/90 bg-gradient-to-r from-white via-indigo-50/50 to-sky-50/60 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-indigo-600/10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
@@ -249,7 +246,13 @@ export default function DashboardPage() {
       </div>
 
       {error && (
-        <div role="alert" className={cn(alertClass("error"), "flex items-center justify-between gap-3 rounded-xl font-semibold")}>
+        <div
+          role="alert"
+          className={cn(
+            alertClass("error"),
+            "flex items-center justify-between gap-3 rounded-xl font-semibold"
+          )}
+        >
           <span>{error}</span>
           <button
             type="button"
@@ -270,7 +273,6 @@ export default function DashboardPage() {
         </div>
       ) : (
         <>
-          {/* Colorful KPI cards */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               title="Overdue follow-ups"
@@ -306,7 +308,6 @@ export default function DashboardPage() {
             />
           </div>
 
-          {/* Colorful Quick shortcuts bar */}
           <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
             <span className="px-2 text-xs font-extrabold uppercase tracking-wider text-slate-400">
               Quick Actions:
@@ -343,7 +344,6 @@ export default function DashboardPage() {
             </Link>
           </div>
 
-          {/* Section 1: Overdue & Due today */}
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="overflow-hidden rounded-2xl border border-rose-200/80 bg-white shadow-xs">
               <div className="flex items-center justify-between border-b border-rose-100 bg-gradient-to-r from-rose-50/90 via-white to-white px-5 py-3.5">
@@ -362,13 +362,21 @@ export default function DashboardPage() {
               </div>
               <div className="p-5">
                 {metrics.overdueItems.length === 0 ? (
-                  <p className={cn(emptyStateClass, "rounded-xl bg-rose-50/40 font-semibold text-slate-600")}>
+                  <p
+                    className={cn(
+                      emptyStateClass,
+                      "rounded-xl bg-rose-50/40 font-semibold text-slate-600"
+                    )}
+                  >
                     No overdue follow-ups right now.
                   </p>
                 ) : (
                   <ul className="divide-y divide-slate-100">
                     {metrics.overdueItems.map(({ lead, followUp }) => (
-                      <li key={followUp.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                      <li
+                        key={followUp.id}
+                        className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                      >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <p className="truncate text-sm font-bold text-slate-900">{lead.name}</p>
@@ -405,19 +413,28 @@ export default function DashboardPage() {
               </div>
               <div className="p-5">
                 {metrics.dueTodayItems.length === 0 ? (
-                  <p className={cn(emptyStateClass, "rounded-xl bg-sky-50/40 font-semibold text-slate-600")}>
+                  <p
+                    className={cn(
+                      emptyStateClass,
+                      "rounded-xl bg-sky-50/40 font-semibold text-slate-600"
+                    )}
+                  >
                     No remaining follow-ups scheduled for today.
                   </p>
                 ) : (
                   <ul className="divide-y divide-slate-100">
                     {metrics.dueTodayItems.map(({ followUp, lead }) => (
-                      <li key={followUp.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                      <li
+                        key={followUp.id}
+                        className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                      >
                         <div className="min-w-0">
                           <p className="truncate text-sm font-bold text-slate-900">
                             {lead?.name ?? "Lead"}
                           </p>
                           <p className="mt-0.5 text-xs font-semibold text-slate-500">
-                            {(followUp.channel ?? "call").toUpperCase()} · {formatDateTime(followUp.scheduled_at)}
+                            {(followUp.channel ?? "call").toUpperCase()} ·{" "}
+                            {formatDateTime(followUp.scheduled_at)}
                           </p>
                         </div>
                         <span className={cn(badgeClass("blue"), "font-bold")}>
@@ -432,7 +449,6 @@ export default function DashboardPage() {
             </section>
           </div>
 
-          {/* Section 2: Upcoming bookings & Recent activity */}
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="overflow-hidden rounded-2xl border border-emerald-200/80 bg-white shadow-xs">
               <div className="flex items-center justify-between border-b border-emerald-100 bg-gradient-to-r from-emerald-50/90 via-white to-white px-5 py-3.5">
@@ -451,15 +467,25 @@ export default function DashboardPage() {
               </div>
               <div className="p-5">
                 {metrics.upcomingBookings.length === 0 ? (
-                  <p className={cn(emptyStateClass, "rounded-xl bg-emerald-50/40 font-semibold text-slate-600")}>
+                  <p
+                    className={cn(
+                      emptyStateClass,
+                      "rounded-xl bg-emerald-50/40 font-semibold text-slate-600"
+                    )}
+                  >
                     No confirmed bookings yet.
                   </p>
                 ) : (
                   <ul className="divide-y divide-slate-100">
                     {metrics.upcomingBookings.map((b) => (
-                      <li key={b.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                      <li
+                        key={b.id}
+                        className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                      >
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-bold text-slate-900">{b.customer_name}</p>
+                          <p className="truncate text-sm font-bold text-slate-900">
+                            {b.customer_name}
+                          </p>
                           <p className="mt-0.5 text-xs font-semibold text-slate-500">
                             {formatDateTime(b.booking_time)}
                           </p>
@@ -488,13 +514,21 @@ export default function DashboardPage() {
               </div>
               <div className="p-5">
                 {activities.length === 0 ? (
-                  <p className={cn(emptyStateClass, "rounded-xl bg-purple-50/40 font-semibold text-slate-600")}>
+                  <p
+                    className={cn(
+                      emptyStateClass,
+                      "rounded-xl bg-purple-50/40 font-semibold text-slate-600"
+                    )}
+                  >
                     Activity logs will appear here as your team works leads.
                   </p>
                 ) : (
                   <ul className="space-y-3">
                     {activities.slice(0, 6).map((act) => (
-                      <li key={act.id} className="rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-xs">
+                      <li
+                        key={act.id}
+                        className="rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-xs"
+                      >
                         <p className="font-bold text-slate-800">{act.description}</p>
                         <p className="mt-1 font-semibold text-slate-500">
                           {act.actor_name ? `${act.actor_name} · ` : ""}
@@ -580,7 +614,12 @@ function KpiCard({
             {value}
           </p>
         </div>
-        <span className={cn("inline-flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105", styles.icon)}>
+        <span
+          className={cn(
+            "inline-flex h-10 w-10 items-center justify-center rounded-xl transition-transform group-hover:scale-105",
+            styles.icon
+          )}
+        >
           <Icon className="h-5 w-5" />
         </span>
       </div>
