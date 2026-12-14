@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 
 const VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN || "unifirm_whatsapp_verify";
+
+function getSupabaseServerClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !key) return null;
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -18,11 +30,11 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const payload = await req.json();
-
     const entries = Array.isArray(payload?.entry) ? payload.entry : [];
+
     const incomingMessages: Array<{
       from: string;
-      name?: string;
+      name: string;
       text: string;
       phoneNumberId?: string;
       timestamp?: string;
@@ -63,11 +75,77 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const supabase = getSupabaseServerClient();
+    let savedCount = 0;
+
+    if (supabase && incomingMessages.length > 0) {
+      const { data: businesses } = await supabase
+        .from("businesses")
+        .select("id")
+        .order("created_at", { ascending: true })
+        .limit(1);
+
+      const businessId = businesses?.[0]?.id;
+
+      if (businessId) {
+        const nowIso = new Date().toISOString();
+
+        for (const msg of incomingMessages) {
+          const { data: existingLeads } = await supabase
+            .from("leads")
+            .select("id")
+            .eq("business_id", businessId)
+            .eq("phone", msg.from)
+            .limit(1);
+
+          let leadId = existingLeads?.[0]?.id;
+
+          if (!leadId) {
+            const { data: createdLead } = await supabase
+              .from("leads")
+              .insert({
+                business_id: businessId,
+                name: msg.name,
+                phone: msg.from,
+                source: "whatsapp",
+                status: "new",
+                notes: msg.text,
+                last_contacted_at: nowIso,
+              })
+              .select("id")
+              .single();
+
+            leadId = createdLead?.id;
+          } else {
+            await supabase
+              .from("leads")
+              .update({ last_contacted_at: nowIso })
+              .eq("id", leadId)
+              .eq("business_id", businessId);
+          }
+
+          const { error: insertMsgErr } = await supabase.from("messages").insert({
+            business_id: businessId,
+            lead_id: leadId ?? null,
+            channel: "whatsapp",
+            sender_type: "customer",
+            sender_name: msg.name,
+            body: msg.text,
+          });
+
+          if (!insertMsgErr) {
+            savedCount += 1;
+          }
+        }
+      }
+    }
+
     return NextResponse.json(
       {
         ok: true,
         channel: "whatsapp",
         receivedCount: incomingMessages.length,
+        savedCount,
         messages: incomingMessages,
       },
       { status: 200 }
