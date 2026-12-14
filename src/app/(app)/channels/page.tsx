@@ -18,7 +18,7 @@ import {
   Unplug,
 } from "lucide-react";
 import { useBusiness } from "@/components/BusinessProvider";
-import { alertClass, badgeClass, button, cardClass, cn, inputClass, labelClass } from "@/lib/ui";
+import { alertClass, button, cardClass, cn, inputClass, labelClass } from "@/lib/ui";
 
 type ChannelId = "whatsapp" | "facebook_page" | "messenger" | "instagram";
 type ChannelStatus = "connected" | "needs_setup" | "reconnect";
@@ -50,7 +50,7 @@ function defaultChannels(ownerWhatsapp?: string | null): Record<ChannelId, Chann
       name: "WhatsApp",
       subtitle: "WhatsApp Cloud API for instant leads, follow-ups & AI replies",
       badgeText: cleanWa ? "Number Ready" : "Cloud API",
-      status: cleanWa ? "needs_setup" : "needs_setup",
+      status: "needs_setup",
       identifierLabel: "WhatsApp Phone Number ID / Business Number",
       identifierPlaceholder: cleanWa || "e.g., +88017XXXXXXXX or Phone Number ID",
       identifierValue: cleanWa,
@@ -180,20 +180,20 @@ function ChannelIcon({ id }: { id: ChannelId }) {
 function StatusPill({ status }: { status: ChannelStatus }) {
   if (status === "connected") {
     return (
-      <span className={cn(badgeClass("green"), "inline-flex items-center gap-1 font-bold")}>
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
         <CheckCircle2 className="h-3.5 w-3.5" /> Connected
       </span>
     );
   }
   if (status === "reconnect") {
     return (
-      <span className={cn(badgeClass("red"), "inline-flex items-center gap-1 font-bold")}>
+      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 ring-1 ring-inset ring-rose-600/20">
         <ShieldAlert className="h-3.5 w-3.5" /> Reconnect
       </span>
     );
   }
   return (
-    <span className={cn(badgeClass("yellow"), "inline-flex items-center gap-1 font-bold")}>
+    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-inset ring-amber-600/20">
       <KeyRound className="h-3.5 w-3.5" /> Needs Setup
     </span>
   );
