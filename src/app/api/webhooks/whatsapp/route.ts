@@ -33,6 +33,7 @@ export async function POST(req: NextRequest) {
     const entries = Array.isArray(payload?.entry) ? payload.entry : [];
 
     const incomingMessages: Array<{
+      messageId: string;
       from: string;
       name: string;
       text: string;
@@ -44,7 +45,9 @@ export async function POST(req: NextRequest) {
       const changes = Array.isArray(entry?.changes) ? entry.changes : [];
       for (const change of changes) {
         const value = change?.value;
-        const phoneNumberId = value?.metadata?.phone_number_id;
+        const phoneNumberId = value?.metadata?.phone_number_id
+          ? String(value.metadata.phone_number_id)
+          : undefined;
         const contacts = Array.isArray(value?.contacts) ? value.contacts : [];
         const contactNameMap = new Map<string, string>();
 
@@ -56,7 +59,8 @@ export async function POST(req: NextRequest) {
 
         const msgs = Array.isArray(value?.messages) ? value.messages : [];
         for (const m of msgs) {
-          const from = String(m?.from || "");
+          const from = String(m?.from || "").trim();
+          const messageId = String(m?.id || "").trim();
           const textBody =
             m?.type === "text"
               ? String(m?.text?.body || "")
@@ -64,11 +68,12 @@ export async function POST(req: NextRequest) {
 
           if (from) {
             incomingMessages.push({
+              messageId,
               from,
               name: contactNameMap.get(from) || from,
               text: textBody,
               phoneNumberId,
-              timestamp: m?.timestamp,
+              timestamp: m?.timestamp ? String(m.timestamp) : undefined,
             });
           }
         }
@@ -77,6 +82,7 @@ export async function POST(req: NextRequest) {
 
     const supabase = getSupabaseServerClient();
     let savedCount = 0;
+    let skippedDuplicateCount = 0;
 
     if (supabase && incomingMessages.length > 0) {
       const { data: businesses } = await supabase
@@ -124,6 +130,25 @@ export async function POST(req: NextRequest) {
               .eq("business_id", businessId);
           }
 
+          // Duplicate protection: check recent messages for same lead & body within last 30s
+          if (leadId) {
+            const thirtySecAgo = new Date(Date.now() - 30_000).toISOString();
+            const { data: recentMsgs } = await supabase
+              .from("messages")
+              .select("id, body, created_at")
+              .eq("business_id", businessId)
+              .eq("lead_id", leadId)
+              .eq("sender_type", "customer")
+              .gte("created_at", thirtySecAgo)
+              .limit(10);
+
+            const isDuplicate = (recentMsgs ?? []).some((rm) => rm.body === msg.text);
+            if (isDuplicate) {
+              skippedDuplicateCount += 1;
+              continue;
+            }
+          }
+
           const { error: insertMsgErr } = await supabase.from("messages").insert({
             business_id: businessId,
             lead_id: leadId ?? null,
@@ -146,6 +171,7 @@ export async function POST(req: NextRequest) {
         channel: "whatsapp",
         receivedCount: incomingMessages.length,
         savedCount,
+        skippedDuplicateCount,
         messages: incomingMessages,
       },
       { status: 200 }
