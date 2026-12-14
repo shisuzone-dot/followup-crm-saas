@@ -20,6 +20,7 @@ const STORAGE_ACTIVE_KEY = "followup_crm_active_business_id";
 const STORAGE_WHATSAPP_KEY = "followup_crm_signup_whatsapp";
 const STORAGE_NAME_KEY = "followup_crm_signup_name";
 const DEFAULT_BRAND_COLOR = "#2563eb";
+export const DEFAULT_PRIMARY_COLOR = DEFAULT_BRAND_COLOR;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 type BusinessContextValue = {
@@ -508,5 +509,5 @@ export function useBusiness(): BusinessContextValue {
   }
   return ctx;
 }
-export const DEFAULT_PRIMARY_COLOR = DEFAULT_BRAND_COLOR;
+
 export default BusinessProvider;
