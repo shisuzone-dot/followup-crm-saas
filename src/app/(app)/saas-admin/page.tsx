@@ -5,7 +5,7 @@ import { CheckCircle2, Clock, Loader2, Phone, RefreshCw, ShieldCheck, Users } fr
 import { supabase } from "@/lib/supabase";
 import type { Business } from "@/lib/types";
 import { useBusiness } from "@/components/BusinessProvider";
-import { alertClass, badgeClass, button, cardClass, cn, inputClass } from "@/lib/ui";
+import { alertClass, button, cardClass, cn, inputClass } from "@/lib/ui";
 
 type SubscriptionStatusValue = "trial" | "active" | "expired" | "paused";
 
@@ -21,6 +21,17 @@ function formatDateShort(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function getStatusBadgeStyle(status: string): string {
+  const s = status.toLowerCase();
+  if (s === "active") {
+    return "inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 ring-1 ring-inset ring-emerald-600/20";
+  }
+  if (s === "trial") {
+    return "inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-inset ring-amber-600/20";
+  }
+  return "inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-500/20";
 }
 
 export default function SaasAdminPage() {
@@ -277,13 +288,7 @@ export default function SaasAdminPage() {
                       </td>
 
                       <td className="py-3 pr-4">
-                        <span
-                          className={badgeClass(
-                            st === "active" ? "success" : st === "trial" ? "warning" : "neutral"
-                          )}
-                        >
-                          {st}
-                        </span>
+                        <span className={getStatusBadgeStyle(st)}>{st}</span>
                       </td>
 
                       <td className="py-3 text-right">
