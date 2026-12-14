@@ -506,3 +506,8 @@ export function useBusiness(): BusinessContextValue {
   }
   return ctx;
 }
+export function sanitizeColor(raw: string | null | undefined): string {
+  return normalizeBrandColor(raw);
+}
+
+export default BusinessProvider;
