@@ -508,5 +508,5 @@ export function useBusiness(): BusinessContextValue {
   }
   return ctx;
 }
-
+export const DEFAULT_PRIMARY_COLOR = DEFAULT_BRAND_COLOR;
 export default BusinessProvider;
