@@ -13,8 +13,7 @@ function getRemainingDays(trialEndsAt: string | null | undefined): number | null
   if (!trialEndsAt) return null;
   const endMs = new Date(trialEndsAt).getTime();
   if (Number.isNaN(endMs)) return null;
-  const diffDays = Math.ceil((endMs - Date.now()) / (1000 * 60 * 60 * 24));
-  return diffDays;
+  return Math.ceil((endMs - Date.now()) / (1000 * 60 * 60 * 24));
 }
 
 function formatDateShort(iso: string | null | undefined): string {
