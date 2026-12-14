@@ -47,6 +47,10 @@ export function normalizeBrandColor(raw: string | null | undefined): string {
   return DEFAULT_BRAND_COLOR;
 }
 
+export function sanitizeColor(raw: string | null | undefined): string {
+  return normalizeBrandColor(raw);
+}
+
 function contrastTextForHex(hex: string): string {
   const clean = normalizeBrandColor(hex).slice(1);
   const r = parseInt(clean.slice(0, 2), 16) / 255;
@@ -254,7 +258,6 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
         .select("*")
         .single();
 
-      // Fallback if optional SaaS columns aren't present yet
       if (insErr) {
         const fallback = await supabase
           .from("businesses")
@@ -275,7 +278,6 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
 
       const created = data as Business;
 
-      // Push new trial signup into SaaS Owner's workspace as a Lead with a 2-hour follow-up
       if (!isFirstMasterBusiness && masterBusiness && masterBusiness.id !== created.id) {
         await supabase.from("leads").insert({
           business_id: masterBusiness.id,
@@ -505,9 +507,6 @@ export function useBusiness(): BusinessContextValue {
     throw new Error("useBusiness must be used within BusinessProvider.");
   }
   return ctx;
-}
-export function sanitizeColor(raw: string | null | undefined): string {
-  return normalizeBrandColor(raw);
 }
 
 export default BusinessProvider;
