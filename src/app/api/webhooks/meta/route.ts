@@ -34,6 +34,7 @@ export async function POST(req: NextRequest) {
     const entries = Array.isArray(payload?.entry) ? payload.entry : [];
 
     const events: Array<{
+      messageId: string;
       platform: "instagram" | "messenger" | "facebook";
       senderId: string;
       recipientId: string;
@@ -45,9 +46,11 @@ export async function POST(req: NextRequest) {
       for (const ev of messagingList) {
         const senderId = String(ev?.sender?.id || "");
         const recipientId = String(ev?.recipient?.id || "");
+        const messageId = String(ev?.message?.mid || "");
         const text = String(ev?.message?.text || "");
         if (senderId || text) {
           events.push({
+            messageId,
             platform: objectType === "instagram" ? "instagram" : "messenger",
             senderId,
             recipientId,
@@ -60,9 +63,11 @@ export async function POST(req: NextRequest) {
       for (const ch of changes) {
         const val = ch?.value;
         const senderId = String(val?.sender?.id || val?.from?.id || "");
+        const messageId = String(val?.message?.mid || val?.post_id || val?.comment_id || "");
         const text = String(val?.message?.text || val?.text || "");
         if (senderId || text) {
           events.push({
+            messageId,
             platform: objectType === "instagram" ? "instagram" : "facebook",
             senderId,
             recipientId: String(val?.recipient?.id || entry?.id || ""),
@@ -74,6 +79,7 @@ export async function POST(req: NextRequest) {
 
     const supabase = getSupabaseServerClient();
     let savedCount = 0;
+    let skippedDuplicateCount = 0;
 
     if (supabase && events.length > 0) {
       const { data: businesses } = await supabase
@@ -129,6 +135,24 @@ export async function POST(req: NextRequest) {
               .eq("business_id", businessId);
           }
 
+          if (leadId) {
+            const thirtySecAgo = new Date(Date.now() - 30_000).toISOString();
+            const { data: recentMsgs } = await supabase
+              .from("messages")
+              .select("id, body, created_at")
+              .eq("business_id", businessId)
+              .eq("lead_id", leadId)
+              .eq("sender_type", "customer")
+              .gte("created_at", thirtySecAgo)
+              .limit(10);
+
+            const isDuplicate = (recentMsgs ?? []).some((rm) => rm.body === ev.text);
+            if (isDuplicate) {
+              skippedDuplicateCount += 1;
+              continue;
+            }
+          }
+
           const { error: insertMsgErr } = await supabase.from("messages").insert({
             business_id: businessId,
             lead_id: leadId ?? null,
@@ -151,6 +175,7 @@ export async function POST(req: NextRequest) {
         channel: objectType,
         receivedCount: events.length,
         savedCount,
+        skippedDuplicateCount,
         events,
       },
       { status: 200 }
