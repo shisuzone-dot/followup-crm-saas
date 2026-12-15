@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Bot,
   CalendarCheck,
-  Check,
   ChevronsUpDown,
   Columns3,
   LayoutDashboard,
@@ -14,36 +13,28 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  PackageCheck,
   PhoneCall,
-  Plus,
   ShieldCheck,
+  ShoppingBag,
+  TrendingUp,
   Users,
   X,
 } from "lucide-react";
 import BusinessProvider, { useBusiness } from "@/components/BusinessProvider";
-import {
-  alertClass,
-  btnGhost,
-  btnPrimary,
-  btnSecondary,
-  cn,
-  inputClass,
-  labelClass,
-  modalBodyClass,
-  modalFooterClass,
-  modalHeaderClass,
-  modalOverlayClass,
-  modalPanelClass,
-  modalTitleClass,
-  navLinkClass,
-} from "@/lib/ui";
+import { supabase } from "@/lib/supabase";
+import { btnGhost, cn, navLinkClass } from "@/lib/ui";
 
-const OWNER_EMAIL = "anaamxyz@gmail.com";
+// শুধু SaaS ওনারের ইমেইল এখানে রাখুন—কাস্টমারদের মেনুতে SaaS Admin দেখাবে না
+const OWNER_EMAILS = ["anaamxyz@gmail.com", "shisuzone@gmail.com"];
 
 const NAV = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/leads", label: "Leads & Overdue", icon: PhoneCall },
   { href: "/pipeline", label: "Pipeline", icon: Columns3 },
+  { href: "/orders", label: "Orders & CAPI", icon: PackageCheck },
+  { href: "/abandoned-orders", label: "Abandoned Orders", icon: ShoppingBag },
+  { href: "/ltv-funnel", label: "LTV Funnel", icon: TrendingUp },
   { href: "/inbox", label: "Inbox", icon: MessageSquare },
   { href: "/ai-knowledge", label: "AI Knowledge", icon: Bot },
   { href: "/bookings", label: "Bookings", icon: CalendarCheck },
@@ -70,7 +61,7 @@ function BusinessAvatar({ name, size = "md" }: { name: string; size?: "sm" | "md
   );
 }
 
-function BusinessSwitcher({ onNewBusiness }: { onNewBusiness: () => void }) {
+function BusinessSwitcher() {
   const { business, businesses, switchBusiness } = useBusiness();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -108,168 +99,98 @@ function BusinessSwitcher({ onNewBusiness }: { onNewBusiness: () => void }) {
             {business.name}
           </span>
           <span className="block truncate text-xs text-slate-500">
-            {businesses.length > 1 ? "Switch business" : "Follow-Up CRM"}
+            {businesses.length > 1 ? "Switch business" : "Follow-Up & Growth OS"}
           </span>
         </span>
         <ChevronsUpDown className="h-4 w-4 shrink-0 text-slate-400" />
       </button>
 
-      {open && (
+      {open && businesses.length > 1 && (
         <div
           role="listbox"
-          className="absolute left-0 right-0 z-50 mt-1 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
+          className="absolute left-0 right-0 top-full z-50 mt-1 rounded-xl border border-slate-200 bg-white p-1 shadow-lg"
         >
-          <div className="max-h-56 overflow-y-auto space-y-0.5">
-            {businesses.map((b) => {
-              const selected = b.id === business.id;
-              return (
-                <button
-                  key={b.id}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  onClick={() => {
-                    switchBusiness(b.id);
-                    setOpen(false);
-                  }}
-                  className={cn(
-                    "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm",
-                    selected
-                      ? "bg-slate-100 font-semibold text-slate-900"
-                      : "text-slate-700 hover:bg-slate-50"
-                  )}
-                >
-                  <span className="truncate">{b.name}</span>
-                  {selected && <Check className="h-4 w-4 shrink-0 text-blue-600" />}
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-1 border-t border-slate-100 pt-1">
+          {businesses.map((biz) => (
             <button
+              key={biz.id}
               type="button"
               onClick={() => {
+                switchBusiness(biz.id);
                 setOpen(false);
-                onNewBusiness();
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-blue-600 hover:bg-blue-50"
+              className={cn(
+                "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm",
+                biz.id === business.id
+                  ? "bg-slate-100 font-semibold text-slate-900"
+                  : "text-slate-700 hover:bg-slate-50"
+              )}
             >
-              <Plus className="h-3.5 w-3.5" /> New business
+              <span className="truncate">{biz.name}</span>
             </button>
-          </div>
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-function NewBusinessModal({ onClose }: { onClose: () => void }) {
-  const { createBusiness, actorName } = useBusiness();
-  const [businessName, setBusinessName] = useState("");
-  const [ownerName, setOwnerName] = useState(actorName);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!businessName.trim()) {
-      setError("Please enter a business name.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const err = await createBusiness(businessName, ownerName);
-    setBusy(false);
-    if (err) {
-      setError(err);
-    } else {
-      onClose();
-    }
-  }
-
-  return (
-    <div className={modalOverlayClass} role="dialog" aria-modal="true">
-      <div className={modalPanelClass}>
-        <div className={modalHeaderClass}>
-          <h2 className={modalTitleClass}>Create New Business</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <form onSubmit={(e) => void handleSubmit(e)}>
-          <div className={cn(modalBodyClass, "space-y-4")}>
-            {error && <div className={alertClass("error")}>{error}</div>}
-            <div>
-              <label className={labelClass}>Business Name</label>
-              <input
-                type="text"
-                className={inputClass}
-                placeholder="e.g., Unifirm Technologies"
-                value={businessName}
-                onChange={(e) => setBusinessName(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className={labelClass}>Your Name</label>
-              <input
-                type="text"
-                className={inputClass}
-                value={ownerName}
-                onChange={(e) => setOwnerName(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className={modalFooterClass}>
-            <button type="button" onClick={onClose} className={btnSecondary}>
-              Cancel
-            </button>
-            <button type="submit" disabled={busy} className={btnPrimary}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { actorName, userEmail, signOut } = useBusiness();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [newBusinessOpen, setNewBusinessOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [userEmail, setUserEmail] = useState<string>("");
+  const [actorName, setActorName] = useState<string>("Account");
 
   useEffect(() => {
-    setMenuOpen(false);
-  }, [pathname]);
+    let active = true;
+    void supabase.auth.getUser().then(({ data }) => {
+      if (!active || !data?.user) return;
+      setUserEmail(data.user.email || "");
+      const metaName =
+        typeof data.user.user_metadata?.full_name === "string"
+          ? data.user.user_metadata.full_name
+          : typeof data.user.user_metadata?.name === "string"
+            ? data.user.user_metadata.name
+            : "";
+      setActorName(metaName || data.user.email?.split("@")[0] || "Account");
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleSignOut() {
     setSigningOut(true);
-    await signOut();
+    try {
+      await supabase.auth.signOut();
+      window.location.href = "/login";
+    } finally {
+      setSigningOut(false);
+    }
   }
 
-  const isOwner = userEmail?.trim().toLowerCase() === OWNER_EMAIL;
+  const isOwner = OWNER_EMAILS.includes((userEmail ?? "").trim().toLowerCase());
+  const saasAdminActive =
+    pathname === "/saas-admin" || pathname.startsWith("/saas-admin/");
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <div className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 lg:hidden">
-        <button
-          type="button"
-          onClick={() => setMenuOpen(true)}
-          aria-label="Open menu"
-          className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
-        >
-          <Menu className="h-5 w-5" />
-        </button>
-        <span className="text-sm font-bold text-slate-900">FollowUp CRM</span>
-        <span className="w-9" />
+    <div className="min-h-screen bg-slate-50">
+      {/* Mobile top bar */}
+      <div className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open menu"
+            className="rounded-lg p-1.5 text-slate-700 hover:bg-slate-100"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+          <span className="text-sm font-semibold text-slate-900">Growth OS</span>
+        </div>
       </div>
 
+      {/* Mobile backdrop */}
       {menuOpen && (
         <div
           className="fixed inset-0 z-30 bg-black/40 lg:hidden"
@@ -278,6 +199,7 @@ function Shell({ children }: { children: ReactNode }) {
         />
       )}
 
+      {/* Sidebar */}
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:translate-x-0",
@@ -285,12 +207,7 @@ function Shell({ children }: { children: ReactNode }) {
         )}
       >
         <div className="flex items-center gap-1 border-b border-slate-200 p-3">
-          <BusinessSwitcher
-            onNewBusiness={() => {
-              setMenuOpen(false);
-              setNewBusinessOpen(true);
-            }}
-          />
+          <BusinessSwitcher />
           <button
             type="button"
             onClick={() => setMenuOpen(false)}
@@ -308,6 +225,7 @@ function Shell({ children }: { children: ReactNode }) {
               <Link
                 key={href}
                 href={href}
+                onClick={() => setMenuOpen(false)}
                 aria-current={active ? "page" : undefined}
                 className={navLinkClass(active)}
               >
@@ -317,31 +235,27 @@ function Shell({ children }: { children: ReactNode }) {
             );
           })}
 
-          <Link
-            href="/channels"
-            aria-current={pathname === "/channels" ? "page" : undefined}
-            className={navLinkClass(pathname === "/channels")}
-          >
-            <MessageSquare className="h-4 w-4 shrink-0" />
-            <span className="truncate">Channels</span>
-          </Link>
-
           {isOwner && (
-            <Link
-              href="/saas-admin"
-              aria-current={pathname === "/saas-admin" ? "page" : undefined}
-              className={navLinkClass(pathname === "/saas-admin")}
-            >
-              <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span className="truncate">SaaS Admin</span>
-            </Link>
+            <div className="mt-2 border-t border-slate-100 pt-2">
+              <Link
+                href="/saas-admin"
+                onClick={() => setMenuOpen(false)}
+                aria-current={saasAdminActive ? "page" : undefined}
+                className={navLinkClass(saasAdminActive)}
+              >
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                <span className="truncate">SaaS Admin</span>
+              </Link>
+            </div>
           )}
         </nav>
 
         <div className="border-t border-slate-200 p-3">
           <div className="mb-2 px-2">
             <p className="truncate text-sm font-medium text-slate-900">{actorName}</p>
-            <p className="truncate text-xs text-slate-500">{userEmail}</p>
+            {userEmail ? (
+              <p className="truncate text-xs text-slate-500">{userEmail}</p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -362,8 +276,6 @@ function Shell({ children }: { children: ReactNode }) {
       <main className="lg:pl-64">
         <div className="mx-auto max-w-5xl p-4 sm:p-6">{children}</div>
       </main>
-
-      {newBusinessOpen && <NewBusinessModal onClose={() => setNewBusinessOpen(false)} />}
     </div>
   );
 }
