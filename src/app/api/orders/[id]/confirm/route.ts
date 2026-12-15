@@ -5,7 +5,7 @@ import { buildCapiOrderUpdate, sendPurchaseEvent } from "@/lib/meta-capi-sender"
 import { supabase as defaultSupabase } from "@/lib/supabase";
 
 type RouteContext = {
-  params: Promise<{ id: string }> | { id: string };
+  params: Promise<{ id: string }>;
 };
 
 function getServerSupabase(req: NextRequest): SupabaseClient {
