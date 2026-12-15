@@ -17,14 +17,42 @@ type LeadItem = {
   courier_cancelled?: number | null;
 };
 
-type StageFilter = "all" | "first_time" | "repeat_2" | "repeat_3" | "vip";
+type StageKey = "first_time" | "repeat_2" | "repeat_3" | "vip";
+type StageFilter = "all" | StageKey;
 
-const STAGE_LABELS: Record<Exclude<StageFilter, "all">, string> = {
+const STAGE_LABELS: Record<StageKey, string> = {
   first_time: "1st Order",
   repeat_2: "2nd Order",
   repeat_3: "3rd Order",
-  vip: "VIP (4+)",
+  vip: "VIP",
 };
+
+function mapStageToKey(rawStage: unknown, ordersCount: number): StageKey {
+  const normalized = typeof rawStage === "string" ? rawStage.trim().toLowerCase() : "";
+  if (
+    normalized === "vip" ||
+    normalized === "vip_10_plus" ||
+    normalized === "repeat_vip" ||
+    normalized.includes("vip") ||
+    normalized.includes("10")
+  ) {
+    return "vip";
+  }
+  if (normalized === "repeat_3" || normalized === "third_order" || normalized.includes("3")) {
+    return "repeat_3";
+  }
+  if (normalized === "repeat_2" || normalized === "second_order" || normalized.includes("2")) {
+    return "repeat_2";
+  }
+  if (normalized === "first_time" || normalized === "first_order" || normalized.includes("1st")) {
+    return "first_time";
+  }
+
+  if (ordersCount >= 4) return "vip";
+  if (ordersCount === 3) return "repeat_3";
+  if (ordersCount === 2) return "repeat_2";
+  return "first_time";
+}
 
 export default function LtvFunnelPage() {
   const [businessId, setBusinessId] = useState("");
@@ -66,29 +94,30 @@ export default function LtvFunnelPage() {
     return leads.map((lead) => {
       const ordersCount = Math.max(0, Number(lead.total_orders ?? 0));
       const ltv = toAmount(lead.ltv_amount ?? 0);
-      const stage = getLtvStage(ordersCount, ltv);
-      return { lead, ordersCount, ltv, stage };
+      const rawStage = getLtvStage(ordersCount);
+      const stageKey = mapStageToKey(rawStage, ordersCount);
+      const stageLabel =
+        typeof rawStage === "string" && rawStage.trim() ? rawStage.trim() : STAGE_LABELS[stageKey];
+      return { lead, ordersCount, ltv, stageKey, stageLabel };
     });
   }, [leads]);
 
   const counts = useMemo(() => {
-    const map: Record<Exclude<StageFilter, "all">, number> = {
+    const map: Record<StageKey, number> = {
       first_time: 0,
       repeat_2: 0,
       repeat_3: 0,
       vip: 0,
     };
     for (const item of enriched) {
-      if (item.stage in map) {
-        map[item.stage as Exclude<StageFilter, "all">] += 1;
-      }
+      map[item.stageKey] += 1;
     }
     return map;
   }, [enriched]);
 
   const filtered = useMemo(() => {
     if (stageFilter === "all") return enriched;
-    return enriched.filter((item) => item.stage === stageFilter);
+    return enriched.filter((item) => item.stageKey === stageFilter);
   }, [enriched, stageFilter]);
 
   return (
@@ -128,7 +157,7 @@ export default function LtvFunnelPage() {
         </div>
       ) : (
         <div className="grid gap-3">
-          {filtered.map(({ lead, ordersCount, ltv, stage }) => (
+          {filtered.map(({ lead, ordersCount, ltv, stageLabel }) => (
             <div
               key={lead.id}
               className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center"
@@ -137,7 +166,7 @@ export default function LtvFunnelPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-slate-900">{lead.name || "Customer"}</span>
                   <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
-                    {stage}
+                    {stageLabel}
                   </span>
                   <span className="text-sm font-semibold text-slate-800">
                     LTV: BDT {ltv.toLocaleString()}
