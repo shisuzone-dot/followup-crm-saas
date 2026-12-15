@@ -148,7 +148,6 @@ export async function findOrCreateLead(
         assigned_to: input.assignedTo ?? null,
         name,
         phone: normalized,
-        [LEAD_PHONE_COLUMN]: normalized,
         email: input.email?.trim() || null,
         notes: input.notes?.trim() || null,
         status: input.status ?? "New Lead",
