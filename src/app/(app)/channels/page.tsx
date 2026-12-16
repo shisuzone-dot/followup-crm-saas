@@ -265,7 +265,10 @@ export default function ChannelsPage() {
     e.preventDefault();
     setError(null);
     const current = channels[id];
-    if (!current.identifierValue.trim()) {
+    const cleanIdVal = current.identifierValue.trim();
+    const cleanTokenVal = current.tokenValue.trim();
+
+    if (!cleanIdVal) {
       setError(`${current.name}: Please enter ${current.identifierLabel}.`);
       return;
     }
@@ -279,8 +282,8 @@ export default function ChannelsPage() {
         ...prev,
         [id]: {
           ...prev[id],
-          identifierValue: prev[id].identifierValue.trim(),
-          tokenValue: prev[id].tokenValue.trim(),
+          identifierValue: cleanIdVal,
+          tokenValue: cleanTokenVal,
           status: "connected",
           lastSyncedAt: nowIso,
         },
@@ -291,7 +294,7 @@ export default function ChannelsPage() {
 
     setSavingId(null);
     setActiveEditId(null);
-    flash(`${current.name} is now marked as Connected for ${business.name}.`);
+    flash(`${current.name} is now connected for ${business.name}.`);
   }
 
   function handleDisconnect(id: ChannelId) {
@@ -387,6 +390,9 @@ export default function ChannelsPage() {
         {orderedList.map((ch) => {
           const isEditing = activeEditId === ch.id;
           const isSaving = savingId === ch.id;
+          const idInputId = `${ch.id}-identifier`;
+          const tokenInputId = `${ch.id}-token`;
+          const aiToggleId = `${ch.id}-ai-reply`;
 
           return (
             <section key={ch.id} className={cn(cardClass, "flex flex-col justify-between p-5")}>
@@ -428,8 +434,12 @@ export default function ChannelsPage() {
                   </div>
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     <span className="font-semibold text-slate-500">AI Knowledge Auto-Reply:</span>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 font-bold text-slate-700">
+                    <label
+                      htmlFor={aiToggleId}
+                      className="inline-flex cursor-pointer items-center gap-1.5 font-bold text-slate-700"
+                    >
                       <input
+                        id={aiToggleId}
                         type="checkbox"
                         checked={ch.aiAutoReply}
                         onChange={(e) => updateField(ch.id, "aiAutoReply", e.target.checked)}
@@ -447,8 +457,11 @@ export default function ChannelsPage() {
                     className="mt-4 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/30 p-3.5"
                   >
                     <div>
-                      <label className={labelClass}>{ch.identifierLabel}</label>
+                      <label htmlFor={idInputId} className={labelClass}>
+                        {ch.identifierLabel}
+                      </label>
                       <input
+                        id={idInputId}
                         type="text"
                         className={inputClass}
                         placeholder={ch.identifierPlaceholder}
@@ -458,8 +471,11 @@ export default function ChannelsPage() {
                     </div>
 
                     <div>
-                      <label className={labelClass}>{ch.tokenLabel}</label>
+                      <label htmlFor={tokenInputId} className={labelClass}>
+                        {ch.tokenLabel}
+                      </label>
                       <input
+                        id={tokenInputId}
                         type="password"
                         className={inputClass}
                         placeholder={ch.tokenPlaceholder}
