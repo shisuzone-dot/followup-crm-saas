@@ -19,6 +19,7 @@ import {
   ShoppingBag,
   TrendingUp,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import BusinessProvider, { useBusiness } from "@/components/BusinessProvider";
@@ -39,6 +40,7 @@ const NAV = [
   { href: "/ai-knowledge", label: "AI Knowledge", icon: Bot },
   { href: "/bookings", label: "Bookings", icon: CalendarCheck },
   { href: "/team", label: "Team", icon: Users },
+  { href: "/cashflow", label: "Cash Flow", icon: Wallet },
 ] as const;
 
 function initialOf(name: string): string {
