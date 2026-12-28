@@ -6,7 +6,7 @@ import { buildCapiOrderUpdate, sendPurchaseEvent } from "@/lib/meta-capi-sender"
 export const runtime = "nodejs";
 
 type RouteContext = {
-  params: Promise<{ id: string }> | { id: string };
+  params: Promise<{ id: string }>;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -91,8 +91,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
         ? existingOrder.confirmed_at
         : new Date().toISOString();
 
-    const orderAmount =
-      existingOrder.amount ?? existingOrder.total_amount ?? 0;
+    const orderAmount = existingOrder.amount ?? existingOrder.total_amount ?? 0;
 
     const { data: confirmedOrder, error: updateError } = await admin
       .from("orders")
