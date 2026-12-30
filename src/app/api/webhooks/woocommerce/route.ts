@@ -125,14 +125,14 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
-    console.error("Supabase orders upsert error:", error);
-    return NextResponse.json(
-      {
-        ok: false,
-        error: error.message,
-        code: error.code,
-        details: error.details,
-      },
-      { status: 500 }
-    );
-  }
+  console.error("Supabase orders upsert error:", error);
+  return NextResponse.json(
+    {
+      ok: false,
+      error: error.message,
+      code: error.code,
+      details: error.details,
+    },
+    { status: 500 }
+  );
+}
