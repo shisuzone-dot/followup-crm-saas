@@ -125,14 +125,14 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
-      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json({ ok: true, orderId: data.id });
-  } catch (err) {
+    console.error("Supabase orders upsert error:", error);
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Webhook error" },
+      {
+        ok: false,
+        error: error.message,
+        code: error.code,
+        details: error.details,
+      },
       { status: 500 }
     );
   }
-}
