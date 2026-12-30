@@ -40,7 +40,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ১. Raw body পড়ুন (HMAC ঠিকভাবে মেলানোর জন্য আগে req.json() করবেন না)
     const rawBody = await req.text();
     let body: Record<string, unknown>;
     try {
@@ -66,7 +65,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ২. businesses টেবিল থেকে webhook_secret এনে সিগনেচার যাচাই করুন
     const signature = req.headers.get("x-fcrm-signature");
     const { data: biz, error: bizError } = await admin
       .from("businesses")
@@ -88,7 +86,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ৩. সিগনেচার ঠিক থাকলে তবেই orders টেবিলে upsert করুন
     const { data, error } = await admin
       .from("orders")
       .upsert(
@@ -125,14 +122,26 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
-  console.error("Supabase orders upsert error:", error);
-  return NextResponse.json(
-    {
-      ok: false,
-      error: error.message,
-      code: error.code,
-      details: error.details,
-    },
-    { status: 500 }
-  );
+      console.error("Supabase orders upsert error:", error);
+      return NextResponse.json(
+        {
+          ok: false,
+          error: error.message,
+          code: error.code,
+          details: error.details,
+        },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ ok: true, orderId: data.id });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: err instanceof Error ? err.message : "Webhook error",
+      },
+      { status: 500 }
+    );
+  }
 }
