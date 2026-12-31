@@ -1,159 +1,159 @@
+import crypto from "crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { findOrCreateLead, normalizeBdPhone } from "@/lib/deduplicate";
 import { toAmount } from "@/lib/ltv-helper";
-import { supabase as defaultSupabase } from "@/lib/supabase";
-import type { LeadStatus } from "@/lib/types";
+import { isRecord, pickString } from "@/lib/order-mapper";
+import { UUID_RE, getAdminClient, jsonError, requireBusinessAccess, requireUser } from "@/lib/server-auth";
 
-function getServerSupabase(req: NextRequest): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const authHeader = req.headers.get("authorization");
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-  if (url && key && authHeader) {
-    return createClient(url, key, {
-      global: { headers: { Authorization: authHeader } },
-    });
-  }
-  return defaultSupabase;
+function safeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a, "utf8");
+  const right = Buffer.from(b, "utf8");
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+function hasValidSignature(rawBody: string, secret: string, req: NextRequest): boolean {
+  const hex = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+  const base64 = crypto.createHmac("sha256", secret).update(rawBody).digest("base64");
+  const header = req.headers.get("x-fcrm-signature")?.replace(/^sha256=/i, "").trim();
+  return Boolean(header && (safeEqual(header.toLowerCase(), hex) || safeEqual(header, base64)));
+}
+
+type Access =
+  | { ok: true; db: SupabaseClient; businessId: string }
+  | { ok: false; response: NextResponse };
+
+async function resolveAccess(req: NextRequest, body: Record<string, unknown>, rawBody: string): Promise<Access> {
+  const requestedBusinessId = (
+    new URL(req.url).searchParams.get("business_id") ??
+    pickString(body, ["businessId", "business_id"]) ??
+    ""
+  ).trim();
+
+  // Dashboard call: the signed-in user's token, so row-level security applies.
+  if (req.headers.get("authorization")) {
+    const auth = await requireUser(req);
+    if (!auth.ok) return auth;
+    const access = await requireBusinessAccess(auth.db, requestedBusinessId);
+    if (!access.ok) return access;
+    return { ok: true, db: auth.db, businessId: access.business.id };
+  }
+
+  // Storefront call: must be signed with this business's webhook secret.
+  const admin = getAdminClient();
+  if (!admin) return { ok: false, response: jsonError("Server config missing.", 500) };
+  if (!UUID_RE.test(requestedBusinessId)) {
+    return { ok: false, response: jsonError("businessId is required.", 400) };
+  }
+  const { data: biz } = await admin
+    .from("businesses")
+    .select("id,webhook_secret")
+    .eq("id", requestedBusinessId)
+    .maybeSingle();
+  const secret = typeof biz?.webhook_secret === "string" ? biz.webhook_secret : "";
+  if (!secret || !hasValidSignature(rawBody, secret, req)) {
+    return { ok: false, response: jsonError("Unauthorized: invalid or missing signature.", 401) };
+  }
+  return { ok: true, db: admin, businessId: requestedBusinessId };
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const body: unknown = await req.json().catch(() => null);
-    if (!isRecord(body)) {
-      return NextResponse.json({ ok: false, error: "Invalid JSON request body." }, { status: 400 });
+    const rawBody = await req.text();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawBody || "{}");
+    } catch {
+      return jsonError("Invalid JSON request body.", 400);
+    }
+    if (!isRecord(parsed)) return jsonError("Invalid JSON request body.", 400);
+    const body = parsed;
+
+    const access = await resolveAccess(req, body, rawBody);
+    if (!access.ok) return access.response;
+    const { db, businessId } = access;
+
+    const phone = normalizeBdPhone(pickString(body, ["phone", "mobile"]) ?? "");
+    if (!phone) {
+      return jsonError("A valid Bangladeshi phone number is required to save a partial order.", 422);
     }
 
-    const businessId =
-      typeof body.businessId === "string"
-        ? body.businessId.trim()
-        : typeof body.business_id === "string"
-          ? body.business_id.trim()
-          : "";
+    const customerName = pickString(body, ["customerName", "customer_name", "name"]) ?? `Abandoned (${phone})`;
+    const email = pickString(body, ["email"]);
+    const address = pickString(body, ["address"]);
+    const itemsSummary = pickString(body, ["itemsSummary", "items_summary", "product_name", "product"]);
+    const notes =
+      [address ? `Address: ${address}` : "", pickString(body, ["notes"]) ?? ""].filter(Boolean).join(" | ") ||
+      "Abandoned checkout draft";
+    const source = pickString(body, ["source"]) ?? "abandoned_checkout";
 
-    const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
-    const normalizedPhone = normalizeBdPhone(rawPhone);
-
-    const customerName =
-      typeof body.customerName === "string" && body.customerName.trim()
-        ? body.customerName.trim()
-        : typeof body.name === "string" && body.name.trim()
-          ? body.name.trim()
-          : normalizedPhone
-            ? `Abandoned (${normalizedPhone})`
-            : "";
-
-    const email = typeof body.email === "string" ? body.email.trim() : null;
-    const address = typeof body.address === "string" ? body.address.trim() : "";
-    const rawNotes = typeof body.notes === "string" ? body.notes.trim() : "";
-    const combinedNotes = [address ? `Address: ${address}` : "", rawNotes]
-      .filter(Boolean)
-      .join(" | ") || "Abandoned checkout draft";
-
-    const source =
-      typeof body.source === "string" && body.source.trim()
-        ? body.source.trim()
-        : "abandoned_checkout";
-
-    const rawAmount = body.total_amount ?? body.amount ?? body.totalAmount ?? 0;
-    const totalAmount = toAmount(
-      typeof rawAmount === "number" || typeof rawAmount === "string" ? rawAmount : 0
-    );
-
-    const currency =
-      typeof body.currency === "string" && body.currency.trim()
-        ? body.currency.trim().toUpperCase()
-        : "BDT";
-
-    if (!businessId) {
-      return NextResponse.json({ ok: false, error: "businessId is required." }, { status: 400 });
-    }
-    if (!rawPhone || !normalizedPhone) {
-      return NextResponse.json(
-        { ok: false, error: "Valid Bangladeshi phone number is required to save a partial order." },
-        { status: 400 }
-      );
-    }
-
-    const client = getServerSupabase(req);
+    const rawAmount = body.total_amount ?? body.amount ?? body.totalAmount;
+    const totalAmount = typeof rawAmount === "number" || typeof rawAmount === "string" ? toAmount(rawAmount) : 0;
+    const rawCurrency = pickString(body, ["currency"])?.toUpperCase() ?? "";
+    const currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : "BDT";
 
     const leadResult = await findOrCreateLead(
-      {
-        businessId,
-        name: customerName,
-        phone: normalizedPhone,
-        email,
-        notes: combinedNotes,
-        source,
-        status: "New Lead" as LeadStatus,
-      },
-      client
+      { businessId, name: customerName, phone, email, notes, source, status: "New Lead" },
+      db
     );
-
     if (!leadResult.ok) {
-      return NextResponse.json(
-        { ok: false, error: leadResult.error.message, code: leadResult.error.code },
-        { status: 400 }
-      );
+      return jsonError(leadResult.error.message, 400, { code: leadResult.error.code });
     }
 
-    // Check if there is already an open abandoned order for this lead so we don't spam duplicates
-    const { data: existingDraft, error: lookupError } = await client
+    // Reuse the open abandoned draft of this customer instead of creating duplicates
+    const { data: existingDraft, error: lookupError } = await db
       .from("orders")
       .select("*")
       .eq("business_id", businessId)
       .eq("lead_id", leadResult.lead.id)
-      .eq("status", "abandoned")
+      .eq("order_status", "abandoned")
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-
-    if (lookupError) {
-      return NextResponse.json({ ok: false, error: lookupError.message }, { status: 500 });
-    }
+    if (lookupError) return jsonError(lookupError.message, 500);
 
     if (existingDraft) {
-      const { data: updatedDraft, error: updateError } = await client
+      const patch: Record<string, unknown> = { currency, phone };
+      if (totalAmount > 0) patch.total_amount = totalAmount;
+      if (pickString(body, ["customerName", "customer_name", "name"])) patch.customer_name = customerName;
+      if (email) patch.email = email;
+      if (address) patch.address = address;
+      if (itemsSummary) patch.items_summary = itemsSummary;
+
+      const { data: updatedDraft, error: updateError } = await db
         .from("orders")
-        .update({
-          total_amount: totalAmount > 0 ? totalAmount : existingDraft.total_amount,
-          currency,
-        })
+        .update(patch)
         .eq("id", existingDraft.id)
         .eq("business_id", businessId)
         .select("*")
         .single();
-
       if (updateError || !updatedDraft) {
-        return NextResponse.json(
-          { ok: false, error: updateError?.message ?? "Failed to update abandoned order." },
-          { status: 500 }
-        );
+        return jsonError(updateError?.message ?? "Failed to update abandoned order.", 500);
       }
 
-      return NextResponse.json(
-        {
-          ok: true,
-          order: updatedDraft,
-          lead: leadResult.lead,
-          leadCreated: leadResult.created,
-          updatedExisting: true,
-        },
-        { status: 200 }
-      );
+      return NextResponse.json({
+        ok: true,
+        order: updatedDraft,
+        lead: leadResult.lead,
+        leadCreated: leadResult.created,
+        updatedExisting: true,
+      });
     }
 
-    const { data: order, error: insertError } = await client
+    const { data: order, error: insertError } = await db
       .from("orders")
       .insert({
         business_id: businessId,
         lead_id: leadResult.lead.id,
-        status: "abandoned",
+        customer_name: customerName,
+        phone,
+        email,
+        address,
+        items_summary: itemsSummary,
+        order_status: "abandoned",
         total_amount: totalAmount,
         currency,
         confirmed_at: null,
@@ -161,28 +161,13 @@ export async function POST(req: NextRequest) {
       })
       .select("*")
       .single();
-
-    if (insertError || !order) {
-      return NextResponse.json(
-        { ok: false, error: insertError?.message ?? "Failed to save partial order." },
-        { status: 500 }
-      );
-    }
+    if (insertError || !order) return jsonError(insertError?.message ?? "Failed to save partial order.", 500);
 
     return NextResponse.json(
-      {
-        ok: true,
-        order,
-        lead: leadResult.lead,
-        leadCreated: leadResult.created,
-        updatedExisting: false,
-      },
+      { ok: true, order, lead: leadResult.lead, leadCreated: leadResult.created, updatedExisting: false },
       { status: 201 }
     );
   } catch (err) {
-    return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Unexpected error saving partial order." },
-      { status: 500 }
-    );
+    return jsonError(err instanceof Error ? err.message : "Unexpected error saving partial order.", 500);
   }
 }
