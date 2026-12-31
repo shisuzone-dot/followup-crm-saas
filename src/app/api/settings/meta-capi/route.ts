@@ -1,186 +1,140 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { isRecord } from "@/lib/order-mapper";
+import { getAdminClient, jsonError, requireBusinessAccess, requireUser } from "@/lib/server-auth";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+type Role = "owner" | "admin" | "member";
 
-function getAdminSupabase(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) return null;
-  return createClient(url, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
+type BusinessSettingsRow = {
+  id: string;
+  meta_pixel_id: string | null;
+  meta_capi_token: string | null;
+  capi_enabled: boolean | null;
+  capi_test_event_code: string | null;
+};
 
-async function getAuthenticatedUserId(
-  req: NextRequest,
-  admin: SupabaseClient
-): Promise<string | null> {
-  const authHeader = req.headers.get("authorization") || "";
-  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!token) return null;
-  const { data, error } = await admin.auth.getUser(token);
-  if (error || !data.user) return null;
-  return data.user.id;
-}
+const SETTINGS_COLUMNS = "id, meta_pixel_id, meta_capi_token, capi_enabled, capi_test_event_code";
 
 function maskToken(token: string | null | undefined): string | null {
   if (!token) return null;
   const trimmed = token.trim();
-  if (trimmed.length <= 4) return "••••";
-  return `••••${trimmed.slice(-4)}`;
+  if (!trimmed) return null;
+  return trimmed.length <= 4 ? "••••" : `••••${trimmed.slice(-4)}`;
 }
 
-async function verifyMembership(
-  admin: SupabaseClient,
-  businessId: string,
-  userId: string
-): Promise<boolean> {
-  const { data } = await admin
-    .from("business_members")
-    .select("business_id")
+function toSettings(row: BusinessSettingsRow) {
+  return {
+    businessId: row.id,
+    metaPixelId: row.meta_pixel_id ?? "",
+    hasCapiToken: Boolean(row.meta_capi_token && row.meta_capi_token.trim()),
+    capiTokenMasked: maskToken(row.meta_capi_token),
+    capiEnabled: Boolean(row.capi_enabled),
+    capiTestEventCode: row.capi_test_event_code ?? "",
+  };
+}
+
+/** The user's token is used, so a business the user doesn't belong to simply isn't visible (null). */
+async function getRole(db: SupabaseClient, businessId: string, userId: string): Promise<Role | null> {
+  const { data: business } = await db.from("businesses").select("id,owner_id").eq("id", businessId).maybeSingle();
+  if (!business) return null;
+  if (business.owner_id === userId) return "owner";
+
+  const { data: member } = await db
+    .from("team_members")
+    .select("role")
     .eq("business_id", businessId)
     .eq("user_id", userId)
     .maybeSingle();
-  return Boolean(data);
+  return member?.role === "admin" ? "admin" : "member";
 }
 
 export async function GET(req: NextRequest) {
-  try {
-    const admin = getAdminSupabase();
-    if (!admin) {
-      return NextResponse.json(
-        { ok: false, error: "Server Supabase service key is not configured." },
-        { status: 500 }
-      );
-    }
+  const auth = await requireUser(req);
+  if (!auth.ok) return auth.response;
 
-    const userId = await getAuthenticatedUserId(req, admin);
-    if (!userId) {
-      return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 });
-    }
+  const access = await requireBusinessAccess(auth.db, req.nextUrl.searchParams.get("businessId"));
+  if (!access.ok) return access.response;
 
-    const businessId = req.nextUrl.searchParams.get("businessId")?.trim() || "";
-    if (!businessId) {
-      return NextResponse.json({ ok: false, error: "businessId is required." }, { status: 400 });
-    }
+  const admin = getAdminClient();
+  if (!admin) return jsonError("Server Supabase service key is not configured.", 500);
 
-    const allowed = await verifyMembership(admin, businessId, userId);
-    if (!allowed) {
-      return NextResponse.json({ ok: false, error: "Forbidden." }, { status: 403 });
-    }
+  const { data, error } = await admin
+    .from("businesses")
+    .select(SETTINGS_COLUMNS)
+    .eq("id", access.business.id)
+    .maybeSingle();
+  if (error) return jsonError(error.message, 500);
+  if (!data) return jsonError("Business not found.", 404);
 
-    const { data: business, error } = await admin
-      .from("businesses")
-      .select("id, meta_pixel_id, meta_capi_token, capi_enabled, capi_test_event_code")
-      .eq("id", businessId)
-      .maybeSingle();
-
-    if (error) {
-      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-    }
-    if (!business) {
-      return NextResponse.json({ ok: false, error: "Business not found." }, { status: 404 });
-    }
-
-    return NextResponse.json({
-      ok: true,
-      settings: {
-        businessId: business.id,
-        metaPixelId: business.meta_pixel_id ?? "",
-        hasCapiToken: Boolean(business.meta_capi_token && business.meta_capi_token.trim()),
-        capiTokenMasked: maskToken(business.meta_capi_token),
-        capiEnabled: Boolean(business.capi_enabled),
-        capiTestEventCode: business.capi_test_event_code ?? "",
-      },
-    });
-  } catch (err) {
-    return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Failed to load settings." },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json({ ok: true, settings: toSettings(data as BusinessSettingsRow) });
 }
 
 export async function POST(req: NextRequest) {
-  try {
-    const admin = getAdminSupabase();
-    if (!admin) {
-      return NextResponse.json(
-        { ok: false, error: "Server Supabase service key is not configured." },
-        { status: 500 }
-      );
-    }
+  const auth = await requireUser(req);
+  if (!auth.ok) return auth.response;
 
-    const userId = await getAuthenticatedUserId(req, admin);
-    if (!userId) {
-      return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 });
-    }
+  const body: unknown = await req.json().catch(() => null);
+  if (!isRecord(body)) return jsonError("Invalid request body.", 400);
 
-    const rawBody: unknown = await req.json().catch(() => null);
-    const body = isRecord(rawBody) ? rawBody : {};
+  const access = await requireBusinessAccess(auth.db, body.businessId);
+  if (!access.ok) return access.response;
+  const businessId = access.business.id;
 
-    const businessId = typeof body.businessId === "string" ? body.businessId.trim() : "";
-    if (!businessId) {
-      return NextResponse.json({ ok: false, error: "businessId is required." }, { status: 400 });
-    }
-
-    const allowed = await verifyMembership(admin, businessId, userId);
-    if (!allowed) {
-      return NextResponse.json({ ok: false, error: "Forbidden." }, { status: 403 });
-    }
-
-    const updatePayload: Record<string, unknown> = {};
-
-    if (typeof body.metaPixelId === "string") {
-      updatePayload.meta_pixel_id = body.metaPixelId.trim() || null;
-    }
-
-    if (typeof body.metaCapiToken === "string" && body.metaCapiToken.trim()) {
-      updatePayload.meta_capi_token = body.metaCapiToken.trim();
-    }
-
-    if (typeof body.capiEnabled === "boolean") {
-      updatePayload.capi_enabled = body.capiEnabled;
-    }
-
-    if (typeof body.capiTestEventCode === "string") {
-      updatePayload.capi_test_event_code = body.capiTestEventCode.trim() || null;
-    }
-
-    const { data: updated, error } = await admin
-      .from("businesses")
-      .update(updatePayload)
-      .eq("id", businessId)
-      .select("id, meta_pixel_id, meta_capi_token, capi_enabled, capi_test_event_code")
-      .single();
-
-    if (error || !updated) {
-      return NextResponse.json(
-        { ok: false, error: error?.message ?? "Failed to save settings." },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json({
-      ok: true,
-      settings: {
-        businessId: updated.id,
-        metaPixelId: updated.meta_pixel_id ?? "",
-        hasCapiToken: Boolean(updated.meta_capi_token && updated.meta_capi_token.trim()),
-        capiTokenMasked: maskToken(updated.meta_capi_token),
-        capiEnabled: Boolean(updated.capi_enabled),
-        capiTestEventCode: updated.capi_test_event_code ?? "",
-      },
-    });
-  } catch (err) {
-    return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Failed to save settings." },
-      { status: 500 }
-    );
+  const role = await getRole(auth.db, businessId, auth.userId);
+  if (role !== "owner" && role !== "admin") {
+    return jsonError("Only the business owner or an admin can change tracking settings.", 403);
   }
+
+  const admin = getAdminClient();
+  if (!admin) return jsonError("Server Supabase service key is not configured.", 500);
+
+  const { data: current, error: currentError } = await admin
+    .from("businesses")
+    .select(SETTINGS_COLUMNS)
+    .eq("id", businessId)
+    .maybeSingle();
+  if (currentError) return jsonError(currentError.message, 500);
+  if (!current) return jsonError("Business not found.", 404);
+  const existing = current as BusinessSettingsRow;
+
+  const patch: Record<string, unknown> = {};
+
+  if (typeof body.metaPixelId === "string") {
+    const pixel = body.metaPixelId.trim();
+    if (pixel && !/^\d{5,20}$/.test(pixel)) return jsonError("Pixel ID must contain digits only.", 422);
+    patch.meta_pixel_id = pixel || null;
+  }
+  if (typeof body.metaCapiToken === "string" && body.metaCapiToken.trim()) {
+    patch.meta_capi_token = body.metaCapiToken.trim();
+  }
+  if (typeof body.capiEnabled === "boolean") patch.capi_enabled = body.capiEnabled;
+  if (typeof body.capiTestEventCode === "string") {
+    patch.capi_test_event_code = body.capiTestEventCode.trim() || null;
+  }
+
+  const nextPixel = (patch.meta_pixel_id !== undefined ? patch.meta_pixel_id : existing.meta_pixel_id) as string | null;
+  const nextToken = (patch.meta_capi_token !== undefined ? patch.meta_capi_token : existing.meta_capi_token) as
+    | string
+    | null;
+  const nextEnabled = patch.capi_enabled !== undefined ? Boolean(patch.capi_enabled) : Boolean(existing.capi_enabled);
+  if (nextEnabled && (!nextPixel || !nextToken)) {
+    return jsonError("Add both the Pixel ID and the Access Token before turning CAPI on.", 422);
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return NextResponse.json({ ok: true, settings: toSettings(existing) });
+  }
+
+  const { data: updated, error } = await admin
+    .from("businesses")
+    .update(patch)
+    .eq("id", businessId)
+    .select(SETTINGS_COLUMNS)
+    .single();
+  if (error || !updated) return jsonError(error?.message ?? "Failed to save settings.", 500);
+
+  return NextResponse.json({ ok: true, settings: toSettings(updated as BusinessSettingsRow) });
 }
