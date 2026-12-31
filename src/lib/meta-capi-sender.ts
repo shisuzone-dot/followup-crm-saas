@@ -232,4 +232,115 @@ export async function sendPurchaseEvent(input: SendPurchaseEventInput): Promise<
   const pixelId = input.pixelId?.trim();
   const accessToken = input.accessToken?.trim();
   if (!pixelId || !/^\d{5,20}$/.test(pixelId)) return fail("invalid_config", "A valid Meta pixel ID is required.");
-  if (!accessToken) return fail("invalid_config", "A Meta access token is
+  if (!accessToken) return fail("invalid_config", "A Meta access token is required.");
+
+  if (order.capi_sent && !input.force) {
+    return fail("already_sent", "A Purchase event was already sent for this order.");
+  }
+  if (!isCountableOrder({ order_status: order.status ?? "" })) {
+    return fail("order_not_confirmed", "Only confirmed orders can be sent to Meta.");
+  }
+
+  const value = Number(toAmount(order.total_amount));
+  if (!Number.isFinite(value) || value <= 0) {
+    return fail("invalid_value", "The order total must be greater than zero.");
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const eventTime = toUnixSeconds(input.eventTime ?? order.confirmed_at ?? new Date()) ?? now;
+  if (now - eventTime > MAX_EVENT_AGE_SECONDS) {
+    return fail("event_too_old", "Meta rejects events older than 7 days.");
+  }
+
+  const userData = await buildUserData(customer);
+  if (!userData.ph && !userData.em && !userData.external_id && !userData.fbp && !userData.fbc) {
+    return fail("missing_customer_data", "At least one customer identifier is required.");
+  }
+
+  const actionSource: CapiActionSource = input.actionSource ?? "other";
+  const eventSourceUrl = input.eventSourceUrl?.trim();
+  if (actionSource === "website" && (!eventSourceUrl || !userData.client_user_agent)) {
+    return fail("missing_website_data", "Website events need eventSourceUrl and clientUserAgent.");
+  }
+
+  const customData: Record<string, unknown> = {
+    value,
+    currency: (order.currency || "BDT").toUpperCase(),
+    order_id: order.id,
+  };
+  if (input.contentIds?.length) {
+    customData.content_ids = input.contentIds;
+    customData.content_type = "product";
+  }
+  if (input.numItems) customData.num_items = input.numItems;
+
+  const testEventCode = input.testEventCode?.trim();
+  const payload = {
+    data: [
+      {
+        event_name: "Purchase",
+        event_time: eventTime,
+        event_id: eventId,
+        action_source: actionSource,
+        ...(eventSourceUrl ? { event_source_url: eventSourceUrl } : {}),
+        user_data: userData,
+        custom_data: customData,
+      },
+    ],
+    access_token: accessToken,
+    ...(testEventCode ? { test_event_code: testEventCode } : {}),
+  };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(`${META_CAPI_BASE_URL}/${META_GRAPH_API_VERSION}/${pixelId}/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    const body: unknown = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      const error = isRecord(body) && isRecord(body.error) ? body.error : {};
+      return fail(
+        "meta_error",
+        typeof error.message === "string" ? error.message : `Meta returned HTTP ${response.status}.`,
+        {
+          status: response.status,
+          fbtraceId: typeof error.fbtrace_id === "string" ? error.fbtrace_id : undefined,
+          metaCode: typeof error.code === "number" ? error.code : undefined,
+        }
+      );
+    }
+
+    if (!isRecord(body) || typeof body.events_received !== "number" || body.events_received < 1) {
+      return fail("invalid_response", "Meta did not confirm that the event was received.", {
+        status: response.status,
+      });
+    }
+
+    return {
+      ok: true,
+      eventId,
+      sentAt: new Date().toISOString(),
+      eventsReceived: body.events_received,
+      fbtraceId: typeof body.fbtrace_id === "string" ? body.fbtrace_id : undefined,
+      testMode: Boolean(testEventCode),
+    };
+  } catch (err) {
+    if (controller.signal.aborted) return fail("timeout", "The request to Meta timed out.");
+    return fail("network_error", err instanceof Error ? err.message : "Could not reach Meta.");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Columns to save on the order after a send. Null for failures and test events. */
+export function buildCapiOrderUpdate(result: CapiResult) {
+  if (!result.ok || result.testMode) return null;
+  return { capi_sent: true, capi_event_id: result.eventId };
+}
