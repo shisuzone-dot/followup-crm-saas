@@ -12,9 +12,12 @@ export type LtvStage = (typeof LTV_STAGES)[number];
 export const COUNTABLE_ORDER_STATUSES = ["confirmed", "completed"] as const;
 
 export type OrderLike = {
-  status: string | null | undefined;
+  /** The orders table stores the status in `order_status`; `status` is accepted for older callers. */
+  order_status?: string | null;
+  status?: string | null;
   /** Postgres numeric columns often arrive as strings, so both are accepted. */
-  total_amount: number | string | null | undefined;
+  total_amount?: number | string | null;
+  amount?: number | string | null;
   confirmed_at?: string | null;
   created_at?: string | null;
 };
@@ -40,9 +43,18 @@ export function toAmount(value: number | string | null | undefined): number {
   return 0;
 }
 
-export function isCountableOrder(order: Pick<OrderLike, "status">): boolean {
-  const status = (order.status ?? "").trim().toLowerCase();
-  return (COUNTABLE_ORDER_STATUSES as readonly string[]).includes(status);
+export function getOrderStatus(order: Pick<OrderLike, "order_status" | "status">): string {
+  return (order.order_status ?? order.status ?? "").trim().toLowerCase();
+}
+
+/** total_amount first, then amount (older rows only filled one of the two). */
+export function getOrderAmount(order: Pick<OrderLike, "total_amount" | "amount">): number {
+  const total = toAmount(order.total_amount);
+  return total > 0 ? total : toAmount(order.amount);
+}
+
+export function isCountableOrder(order: Pick<OrderLike, "order_status" | "status">): boolean {
+  return (COUNTABLE_ORDER_STATUSES as readonly string[]).includes(getOrderStatus(order));
 }
 
 /** 0 -> new_buyer, 1 -> 1st_order, 2 -> 2nd_order, 3 -> 3rd_order, 4+ -> vip_repeat */
@@ -63,7 +75,7 @@ export function calculateLtv(orders: readonly OrderLike[]): LtvSummary {
   for (const order of orders) {
     if (!isCountableOrder(order)) continue;
     count += 1;
-    totalMinor += Math.round(toAmount(order.total_amount) * 100);
+    totalMinor += Math.round(getOrderAmount(order) * 100);
 
     const at = Date.parse(order.confirmed_at ?? order.created_at ?? "");
     if (Number.isFinite(at) && (lastMs === null || at > lastMs)) lastMs = at;
@@ -152,7 +164,7 @@ export type SyncLeadLtvResult =
 
 /**
  * Recalculates LTV from the lead's orders and saves total_orders, total_ltv and ltv_stage on the lead.
- * Call it after an order is confirmed/completed (or cancelled/returned).
+ * The database trigger already does this on every order change; this call returns the numbers for the UI.
  */
 export async function syncLeadLtv(
   params: { businessId: string; leadId: string },
@@ -161,7 +173,7 @@ export async function syncLeadLtv(
   try {
     const { data, error } = await client
       .from("orders")
-      .select("status,total_amount,confirmed_at,created_at")
+      .select("order_status,amount,total_amount,confirmed_at,created_at")
       .eq("business_id", params.businessId)
       .eq("lead_id", params.leadId);
     if (error) return { ok: false, error: error.message };
