@@ -145,7 +145,11 @@ export async function POST(req: NextRequest, context: RouteContext) {
         fbp: confirmed.meta_fbp,
         fbc: confirmed.meta_fbc,
       },
-      testEventCode: testEventCode || undefined,
+            testEventCode: testEventCode || undefined,
+      eventId:
+        typeof confirmed.capi_event_id === "string" && confirmed.capi_event_id.trim()
+          ? confirmed.capi_event_id.trim()
+          : undefined,
     });
 
     if (result.ok) {
