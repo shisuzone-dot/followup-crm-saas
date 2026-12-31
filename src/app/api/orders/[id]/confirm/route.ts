@@ -35,7 +35,6 @@ export async function POST(req: NextRequest, context: RouteContext) {
   const requestedBusinessId = isRecord(body) && typeof body.businessId === "string" ? body.businessId : null;
   const requestedTestCode = isRecord(body) && typeof body.testEventCode === "string" ? body.testEventCode.trim() : "";
 
-  // Row-level security returns the order only if the user belongs to that order's business.
   const { data: order, error: orderError } = await db.from("orders").select("*").eq("id", orderId).maybeSingle();
   if (orderError) return jsonError(orderError.message, 500);
   if (!order) return jsonError("Order not found, or it belongs to a business you can't access.", 404);
@@ -53,7 +52,6 @@ export async function POST(req: NextRequest, context: RouteContext) {
   if (currentStatus === "cancelled") return jsonError("Cancelled orders can't be confirmed.", 409);
   const alreadyConfirmed = isCountableOrder({ order_status: currentStatus });
 
-  // 1) Make sure the order is linked to a customer (lead) of the SAME business
   let leadId: string | null = typeof order.lead_id === "string" ? order.lead_id : null;
   if (!leadId) {
     const phone = normalizeBdPhone(String(order.phone ?? ""));
@@ -78,7 +76,6 @@ export async function POST(req: NextRequest, context: RouteContext) {
     leadId = leadResult.lead.id;
   }
 
-  // 2) Confirm. Database triggers update LTV, move the lead to Closed and write the activity log.
   const confirmedAt =
     typeof order.confirmed_at === "string" && order.confirmed_at ? order.confirmed_at : new Date().toISOString();
   const { data: confirmed, error: confirmError } = await db
@@ -94,7 +91,6 @@ export async function POST(req: NextRequest, context: RouteContext) {
     .single();
   if (confirmError || !confirmed) return jsonError(confirmError?.message ?? "Could not confirm the order.", 500);
 
-  // 3) LTV summary for the UI (idempotent with the trigger)
   const ltv = await syncLeadLtv({ businessId, leadId }, db);
   const { data: lead } = await db
     .from("leads")
@@ -103,7 +99,6 @@ export async function POST(req: NextRequest, context: RouteContext) {
     .eq("business_id", businessId)
     .maybeSingle();
 
-  // 4) Meta CAPI, only for a business that has it configured and switched on
   const { data: biz } = await db
     .from("businesses")
     .select("meta_pixel_id,meta_capi_token,capi_enabled,capi_test_event_code")
@@ -123,6 +118,11 @@ export async function POST(req: NextRequest, context: RouteContext) {
   } else {
     const testEventCode =
       requestedTestCode || (typeof biz.capi_test_event_code === "string" ? biz.capi_test_event_code.trim() : "");
+
+    const existingEventId =
+      typeof confirmed.capi_event_id === "string" && confirmed.capi_event_id.trim()
+        ? confirmed.capi_event_id.trim()
+        : undefined;
 
     const result: CapiResult = await sendPurchaseEvent({
       pixelId,
@@ -145,16 +145,13 @@ export async function POST(req: NextRequest, context: RouteContext) {
         fbp: confirmed.meta_fbp,
         fbc: confirmed.meta_fbc,
       },
-            testEventCode: testEventCode || undefined,
-      eventId:
-        typeof confirmed.capi_event_id === "string" && confirmed.capi_event_id.trim()
-          ? confirmed.capi_event_id.trim()
-          : undefined,
+      testEventCode: testEventCode || undefined,
+      eventId: existingEventId,
     });
 
     if (result.ok) {
       capi = { status: "sent", eventId: result.eventId, testMode: result.testMode };
-      const update = buildCapiOrderUpdate(result); // null for test events, so they are never saved as sent
+      const update = buildCapiOrderUpdate(result);
       if (update) {
         await db.from("orders").update(update).eq("id", orderId).eq("business_id", businessId);
       }
@@ -163,7 +160,6 @@ export async function POST(req: NextRequest, context: RouteContext) {
     }
   }
 
-  // 5) Human-readable summary for the dashboard banner
   const stage = ltv.ok ? ltv.summary.ltv_stage : typeof lead?.ltv_stage === "string" ? lead.ltv_stage : "";
   const ltvText = ltv.ok
     ? `LTV updated: ${STAGE_LABELS[stage] ?? stage}, ${ltv.summary.total_orders} order(s), BDT ${ltv.summary.total_ltv.toLocaleString("en-US")}.`
