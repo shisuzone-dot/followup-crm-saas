@@ -2,16 +2,25 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { CourierHistoryBadge } from "@/components/CourierHistoryBadge";
+import { useBusiness } from "@/components/BusinessProvider";
+import { callApi } from "@/lib/api-client";
+import { toAmount } from "@/lib/ltv-helper";
 import { supabase } from "@/lib/supabase";
+import { toWhatsAppNumber } from "@/lib/utils";
 
 type OrderRecord = {
   id: string;
   business_id: string;
   lead_id: string | null;
-  status: string;
-  total_amount: number | string;
+  customer_name: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  items_summary: string | null;
+  order_status: string | null;
+  amount: number | string | null;
+  total_amount: number | string | null;
   currency: string | null;
-  capi_sent: boolean | null;
   created_at: string;
 };
 
@@ -19,108 +28,61 @@ type LeadRecord = {
   id: string;
   name: string | null;
   phone: string | null;
-  email: string | null;
   notes: string | null;
-  source: string | null;
   total_orders?: number | null;
-  ltv_amount?: number | string | null;
   courier_total?: number | null;
   courier_delivered?: number | null;
   courier_cancelled?: number | null;
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
 export default function AbandonedOrdersPage() {
-  const [businessId, setBusinessId] = useState<string>("");
+  const { business } = useBusiness();
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [leadsById, setLeadsById] = useState<Record<string, LeadRecord>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  const loadAbandonedOrders = useCallback(async (targetBusinessId?: string) => {
+  const loadAbandonedOrders = useCallback(async () => {
     setLoading(true);
-    setMessage(null);
     try {
-      let resolvedBusinessId = targetBusinessId?.trim() || "";
-
-      if (!resolvedBusinessId) {
-        const { data: bizRows, error: bizError } = await supabase
-          .from("businesses")
-          .select("id")
-          .limit(1);
-
-        if (bizError) {
-          setMessage({ type: "err", text: bizError.message });
-          setLoading(false);
-          return;
-        }
-        if (bizRows && bizRows.length > 0 && typeof bizRows[0].id === "string") {
-          resolvedBusinessId = bizRows[0].id;
-        }
-      }
-
-      if (!resolvedBusinessId) {
-        setLoading(false);
-        return;
-      }
-
-      setBusinessId(resolvedBusinessId);
-
       const { data: orderRows, error: orderError } = await supabase
         .from("orders")
         .select("*")
-        .eq("business_id", resolvedBusinessId)
-        .in("status", ["abandoned", "partial"])
+        .eq("business_id", business.id)
+        .in("order_status", ["abandoned", "partial"])
         .order("created_at", { ascending: false });
 
       if (orderError) {
         setMessage({ type: "err", text: orderError.message });
-        setLoading(false);
         return;
       }
 
-      const list = Array.isArray(orderRows) ? (orderRows as OrderRecord[]) : [];
+      const list = (orderRows ?? []) as OrderRecord[];
       setOrders(list);
 
       const leadIds = Array.from(
-        new Set(
-          list
-            .map((o) => o.lead_id)
-            .filter((id): id is string => typeof id === "string" && id.length > 0)
-        )
+        new Set(list.map((o) => o.lead_id).filter((id): id is string => typeof id === "string" && id.length > 0))
       );
 
       if (leadIds.length > 0) {
         const { data: leadRows } = await supabase
           .from("leads")
           .select("*")
+          .eq("business_id", business.id)
           .in("id", leadIds);
-
         const map: Record<string, LeadRecord> = {};
-        if (Array.isArray(leadRows)) {
-          for (const row of leadRows) {
-            if (isRecord(row) && typeof row.id === "string") {
-              map[row.id] = row as LeadRecord;
-            }
-          }
-        }
+        for (const row of (leadRows ?? []) as LeadRecord[]) map[row.id] = row;
         setLeadsById(map);
       } else {
         setLeadsById({});
       }
     } catch (err) {
-      setMessage({
-        type: "err",
-        text: err instanceof Error ? err.message : "Failed to load abandoned orders.",
-      });
+      setMessage({ type: "err", text: err instanceof Error ? err.message : "Failed to load abandoned orders." });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [business.id]);
 
   useEffect(() => {
     void loadAbandonedOrders();
@@ -130,26 +92,15 @@ export default function AbandonedOrdersPage() {
     setConfirmingId(orderId);
     setMessage(null);
     try {
-      const res = await fetch(`/api/orders/${orderId}/confirm`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+      const res = await callApi<{ ok: boolean; message?: string }>(`/api/orders/${orderId}/confirm`, {
+        body: { businessId: business.id },
       });
-      const data = await res.json();
-      if (!res.ok || !data?.ok) {
-        setMessage({
-          type: "err",
-          text: typeof data?.error === "string" ? data.error : "Could not confirm order.",
-        });
-      } else {
-        setOrders((prev) => prev.filter((item) => item.id !== orderId));
-        setMessage({
-          type: "ok",
-          text: "Order confirmed, LTV updated, and CAPI processed.",
-        });
+      if (!res.ok) {
+        setMessage({ type: "err", text: res.error ?? "Could not confirm order." });
+        return;
       }
-    } catch {
-      setMessage({ type: "err", text: "Network error confirming order." });
+      setOrders((prev) => prev.filter((item) => item.id !== orderId));
+      setMessage({ type: "ok", text: res.data?.message ?? "Order confirmed." });
     } finally {
       setConfirmingId(null);
     }
@@ -161,12 +112,13 @@ export default function AbandonedOrdersPage() {
         <div>
           <h1 className="text-xl font-semibold text-slate-900">Abandoned & Partial Orders</h1>
           <p className="text-sm text-slate-500">
-            Customers who entered checkout details without completing the order
+            Business: <span className="font-medium text-slate-700">{business.name}</span> · customers who entered
+            checkout details without completing the order
           </p>
         </div>
         <button
           type="button"
-          onClick={() => void loadAbandonedOrders(businessId)}
+          onClick={() => void loadAbandonedOrders()}
           disabled={loading}
           className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
@@ -176,6 +128,7 @@ export default function AbandonedOrdersPage() {
 
       {message ? (
         <div
+          role={message.type === "ok" ? "status" : "alert"}
           className={`rounded-lg border px-4 py-3 text-sm ${
             message.type === "ok"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
@@ -198,13 +151,12 @@ export default function AbandonedOrdersPage() {
         <div className="grid gap-4">
           {orders.map((order) => {
             const lead = order.lead_id ? leadsById[order.lead_id] : undefined;
-            const phone = lead?.phone ?? null;
+            const name = order.customer_name?.trim() || lead?.name || "Unnamed Customer";
+            const phone = order.phone?.trim() || lead?.phone || null;
             const callHref = phone ? `tel:${phone.replace(/[^+\d]/g, "")}` : undefined;
-            const digitsOnly = phone ? phone.replace(/\D/g, "") : "";
-            const waNumber = digitsOnly.startsWith("01")
-              ? `88${digitsOnly}`
-              : digitsOnly || undefined;
+            const waNumber = phone ? toWhatsAppNumber(phone) : "";
             const waHref = waNumber ? `https://wa.me/${waNumber}` : undefined;
+            const amount = toAmount(order.total_amount) || toAmount(order.amount);
 
             return (
               <div
@@ -213,36 +165,29 @@ export default function AbandonedOrdersPage() {
               >
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-base font-semibold text-slate-900">
-                      {lead?.name || "Unnamed Customer"}
-                    </span>
+                    <span className="text-base font-semibold text-slate-900">{name}</span>
                     <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
-                      {order.status}
+                      {order.order_status}
                     </span>
                     <span className="text-sm font-medium text-slate-700">
-                      {order.currency || "BDT"} {Number(order.total_amount || 0).toLocaleString()}
+                      {order.currency || "BDT"} {amount.toLocaleString()}
                     </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                     <span>Phone: {phone || "Not provided"}</span>
+                    <span>Product: {order.items_summary || "—"}</span>
                     <span>
-                      Created:{" "}
-                      {order.created_at
-                        ? new Date(order.created_at).toLocaleString()
-                        : "Just now"}
+                      Created: {order.created_at ? new Date(order.created_at).toLocaleString() : "Just now"}
                     </span>
-                    {typeof lead?.total_orders === "number" ? (
-                      <span>Past Orders: {lead.total_orders}</span>
-                    ) : null}
+                    {typeof lead?.total_orders === "number" ? <span>Past Orders: {lead.total_orders}</span> : null}
                   </div>
 
-                  {lead?.notes ? (
-                    <p className="text-xs text-slate-500">{lead.notes}</p>
-                  ) : null}
+                  {order.address ? <p className="text-xs text-slate-500">Address: {order.address}</p> : null}
+                  {lead?.notes ? <p className="text-xs text-slate-500">{lead.notes}</p> : null}
 
                   <CourierHistoryBadge
-                    businessId={businessId}
+                    businessId={business.id}
                     phone={phone}
                     history={{
                       courier_total: lead?.courier_total,
@@ -275,7 +220,7 @@ export default function AbandonedOrdersPage() {
                   <button
                     type="button"
                     onClick={() => void handleRecoverConfirm(order.id)}
-                    disabled={confirmingId === order.id}
+                    disabled={confirmingId !== null}
                     className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
                   >
                     {confirmingId === order.id ? "Confirming..." : "Confirm & CAPI"}
