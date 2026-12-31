@@ -72,6 +72,8 @@ export type SendPurchaseEventInput = {
   eventTime?: Date | string | number;
   /** Send even if order.capi_sent is already true. */
   force?: boolean;
+  /** Reuse the order's saved capi_event_id so Meta can de-duplicate against the browser Pixel event. */
+  eventId?: string;
   timeoutMs?: number;
 };
 
@@ -213,7 +215,8 @@ function toUnixSeconds(value: Date | string | number): number | null {
 
 export async function sendPurchaseEvent(input: SendPurchaseEventInput): Promise<CapiResult> {
   const { order, customer } = input;
-  const eventId = buildPurchaseEventId(order.id ?? "");
+  // A saved capi_event_id (shared with the browser Pixel) wins; otherwise build one from the order id.
+  const eventId = input.eventId?.trim() || buildPurchaseEventId(order.id ?? "");
 
   const fail = (
     code: CapiErrorCode,
@@ -229,127 +232,4 @@ export async function sendPurchaseEvent(input: SendPurchaseEventInput): Promise<
   const pixelId = input.pixelId?.trim();
   const accessToken = input.accessToken?.trim();
   if (!pixelId || !/^\d{5,20}$/.test(pixelId)) return fail("invalid_config", "A valid Meta pixel ID is required.");
-  if (!accessToken) return fail("invalid_config", "A Meta access token is required.");
-  if (!order.id?.trim()) return fail("invalid_config", "order.id is required to build the event_id.");
-
-  // Only confirmed/completed orders, and only once
-  if (!isCountableOrder(order)) {
-    return fail("order_not_confirmed", "Purchase events are only sent for confirmed or completed orders.");
-  }
-  if (order.capi_sent && !input.force) {
-    return fail("already_sent", "A Purchase event was already sent for this order.");
-  }
-
-  const value = toAmount(order.total_amount);
-  if (!(value > 0)) return fail("invalid_value", "The order total must be greater than zero.");
-
-  const currency = (order.currency ?? "BDT").trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency)) return fail("invalid_value", "The currency must be a 3-letter ISO code.");
-
-  // Event time (unix seconds, never in the future, at most 7 days old)
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  const requested = toUnixSeconds(input.eventTime ?? order.confirmed_at ?? nowSeconds);
-  if (requested === null) return fail("invalid_config", "eventTime is not a valid date.");
-  const eventTime = Math.min(requested, nowSeconds);
-  if (nowSeconds - eventTime > MAX_EVENT_AGE_SECONDS) {
-    return fail("event_too_old", "Meta only accepts events from the last 7 days.");
-  }
-
-  const actionSource = input.actionSource ?? "other";
-  if (actionSource === "website" && (!input.eventSourceUrl || !customer.clientUserAgent)) {
-    return fail(
-      "missing_website_data",
-      'action_source "website" requires eventSourceUrl and customer.clientUserAgent.'
-    );
-  }
-
-  const userData = await buildUserData(customer);
-  if (!userData.ph && !userData.em) {
-    return fail("missing_customer_data", "A valid customer phone number or email is required.");
-  }
-
-  const customData: Record<string, unknown> = {
-    currency,
-    value: Number(value.toFixed(2)),
-    order_id: order.id,
-    content_type: "product",
-  };
-  if (input.contentIds && input.contentIds.length > 0) customData.content_ids = input.contentIds;
-  if (input.numItems !== undefined && input.numItems > 0) customData.num_items = Math.floor(input.numItems);
-
-  const event: Record<string, unknown> = {
-    event_name: "Purchase",
-    event_time: eventTime,
-    event_id: eventId,
-    action_source: actionSource,
-    user_data: userData,
-    custom_data: customData,
-  };
-  if (input.eventSourceUrl) event.event_source_url = input.eventSourceUrl;
-
-  const body: Record<string, unknown> = { data: [event], access_token: accessToken };
-  if (input.testEventCode) body.test_event_code = input.testEventCode;
-
-  const url = `${META_CAPI_BASE_URL}/${META_GRAPH_API_VERSION}/${pixelId}/events`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    const json: unknown = await response.json().catch(() => null);
-    const payload = isRecord(json) ? json : {};
-
-    if (!response.ok) {
-      const err = isRecord(payload.error) ? payload.error : {};
-      return fail(
-        "meta_error",
-        typeof err.message === "string" ? err.message : `Meta API returned HTTP ${response.status}.`,
-        {
-          status: response.status,
-          fbtraceId: typeof err.fbtrace_id === "string" ? err.fbtrace_id : undefined,
-          metaCode: typeof err.code === "number" ? err.code : undefined,
-        }
-      );
-    }
-
-    const eventsReceived = typeof payload.events_received === "number" ? payload.events_received : 0;
-    const fbtraceId = typeof payload.fbtrace_id === "string" ? payload.fbtrace_id : undefined;
-
-    if (eventsReceived < 1) {
-      return fail("invalid_response", "Meta accepted the request but did not receive the event.", {
-        status: response.status,
-        fbtraceId,
-      });
-    }
-
-    return {
-      ok: true,
-      eventId,
-      sentAt: new Date().toISOString(),
-      eventsReceived,
-      fbtraceId,
-      testMode: Boolean(input.testEventCode),
-    };
-  } catch (err) {
-    const name = isRecord(err) && typeof err.name === "string" ? err.name : "";
-    if (name === "AbortError") return fail("timeout", "The request to Meta timed out.");
-    return fail("network_error", err instanceof Error ? err.message : "Could not reach the Meta API.");
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Fields to save on the order after a send. Returns null when nothing should be saved:
- * the send failed, or it was only a test event.
- */
-export function buildCapiOrderUpdate(result: CapiResult): { capi_sent: true; capi_sent_at: string } | null {
-  if (!result.ok || result.testMode) return null;
-  return { capi_sent: true, capi_sent_at: result.sentAt };
-}
+  if (!accessToken) return fail("invalid_config", "A Meta access token is
